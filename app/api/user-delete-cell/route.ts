@@ -1,3 +1,4 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, timingSafeEqual } from "crypto";
@@ -20,6 +21,8 @@ function safeCompare(a: string, b: string) {
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   try {
     const { cellId, deletePassword } = await request.json();
 

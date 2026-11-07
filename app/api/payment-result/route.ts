@@ -1,59 +1,23 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { checkoutServices, settleCheckout } from "../../../lib/checkout";
+import { checkoutOwner } from "../../../lib/checkout-owner";
 
 export async function GET(request: Request) {
+  const maintenance = maintenanceResponse("orders");
+  if (maintenance) return maintenance;
+  const headers = { "Cache-Control": "no-store" };
   try {
-    const { searchParams } = new URL(request.url);
-    const sessionId = searchParams.get("session_id");
-
-    if (!sessionId) {
-      return NextResponse.json(
-        { error: "session_id がありません" },
-        { status: 400 }
-      );
+    const id = new URL(request.url).searchParams.get("session_id");
+    if (!id || !/^cs_[a-zA-Z0-9_]{8,250}$/.test(id)) return NextResponse.json({ error: "決済情報が正しくありません。" }, { status: 400 });
+    const { admin, stripe } = checkoutServices();
+    const session = await stripe.checkout.sessions.retrieve(id);
+    const { data: order, error } = await admin.from("pending_cell_orders").select("*").eq("id", session.metadata?.orderId || "").maybeSingle();
+    if (error) throw new Error();
+    if (!order || (order.reservation_version === 1 && checkoutOwner(request) !== order.owner_hash)) {
+      return NextResponse.json({ status: "not_found" }, { headers });
     }
-
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      return NextResponse.json(
-        { error: "Supabase管理者キーが設定されていません" },
-        { status: 500 }
-      );
-    }
-
-    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
-
-    const { data: order, error } = await supabaseAdmin
-      .from("pending_cell_orders")
-      .select("status, refund_status, error_message")
-      .eq("stripe_session_id", sessionId)
-      .maybeSingle();
-
-    if (error) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 500 }
-      );
-    }
-
-    if (!order) {
-      return NextResponse.json({
-        status: "not_found",
-        message: "注文情報を確認中です",
-      });
-    }
-
-    return NextResponse.json({
-      status: order.status,
-      refund_status: order.refund_status,
-      error_message: order.error_message,
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "決済結果の確認に失敗しました" },
-      { status: 500 }
-    );
-  }
+    const status = session.payment_status === "paid" ? (await settleCheckout(admin, stripe, order, session)).status : order.status;
+    return NextResponse.json({ status }, { headers });
+  } catch { return NextResponse.json({ error: "決済状況の確認を再試行してください。" }, { status: 503, headers }); }
 }

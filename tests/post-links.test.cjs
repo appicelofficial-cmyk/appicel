@@ -2,11 +2,13 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const nodePath = require('node:path');
 const ts = require('typescript');
 function load(path, mocks = {}, env = {}) {
  const exports = {};
  const code = ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText;
- vm.runInNewContext(code, { exports, URL, Date, console, process: { env }, require: name => name in mocks ? mocks[name] : require(name) });
+ vm.runInNewContext(code, { exports, URL, Date, console, process: { env }, require: name => name in mocks ? mocks[name] :
+  name.startsWith('.') ? load(nodePath.resolve(nodePath.dirname(path), `${name}.ts`), mocks, env) : require(name) });
  return exports;
 }
 const links = load('lib/post-links.ts');
@@ -28,25 +30,46 @@ function setup(name, payload, options = {}) {
  const chain = table => {
   const q = {};
   for (const method of ['select','eq','in','gte','gt','lt','lte','delete','insert','update']) q[method] = (...args) => { calls.push({table, method, args}); return q; };
-  q.single = async () => ({data: table === 'pending_cell_orders' && name === 'stripe-webhook' ? { id: 'order', status: options.orderStatus || 'pending', cell_payload: payload } : {id:'created'}, error:null});
+  q.single = async () => ({data: table === 'pending_cell_orders' && name === 'stripe-webhook' ? { id: 'order', status: options.orderStatus || 'pending', cell_payload: {price_yen:100,...payload} } : {id:'created'}, error:null});
   q.maybeSingle = async () => ({data:options.existingCell || null,error:null});
   q.then = resolve => resolve({data:null,error:null,count:0});
   return q;
  };
  class Stripe {
-  constructor() { this.checkout = {sessions: {create: async value => { calls.push({checkout:value}); return {id:'session',url:'https://checkout.stripe.test'}; }}}; this.refunds = {create: async (...args) => { calls.push({refund:args}); return {id:'refund',status:'succeeded'}; }}; this.webhooks = {constructEvent: () => { if (options.badSignature) throw Error('invalid signature'); return {type:'checkout.session.completed',data:{object:{id:'session',payment_status:options.paymentStatus || 'paid',payment_intent:'pi_test'}}}; }}; }
+  constructor() { this.checkout = {sessions: {create: async value => { calls.push({checkout:value}); return {id:'session',url:'https://checkout.stripe.test',status:'open',payment_status:'unpaid',client_reference_id:'order',metadata:{orderId:'order'},expires_at:value.expires_at}; }}}; this.refunds = {create: async (...args) => { calls.push({refund:args}); return {id:'refund',status:'succeeded'}; }}; this.checkout.sessions.retrieve=async()=>({id:'session',client_reference_id:'order',metadata:{orderId:'order'},status:'complete',payment_status:options.paymentStatus||'paid',payment_intent:'pi_test',currency:'jpy',amount_total:payload?.price_yen||100}); this.webhooks = {constructEvent: () => { if (options.badSignature) throw Error('invalid signature'); return {type:'checkout.session.completed',data:{object:{id:'session',payment_status:options.paymentStatus || 'paid',payment_intent:'pi_test'}}}; }}; }
  }
  const env = {NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',STRIPE_SECRET_KEY:'fake',STRIPE_WEBHOOK_SECRET:'fake'};
  const mocks = {
   '../../../lib/post-links': links,
+  './post-links': links,
+  '../../../lib/checkout-owner': {checkoutOwner:()=> 'owner'},
   'next/server': {NextResponse:{json:(data, options) => ({data,status:options?.status || 200,headers:options?.headers})}},
-  '@supabase/supabase-js':{createClient:()=>({from:chain,rpc:async()=>({data:{allowed:true,retry_after:0},error:null})})}, stripe:Stripe,
+  '@supabase/supabase-js':{createClient:()=>({from:chain,rpc:async(name,args)=>{
+   if(name==='consume_posting_attempt') return {data:{allowed:true,retry_after:0},error:null};
+   if(name==='attach_checkout_session') return {data:true,error:null};
+   if(name==='reserve_checkout_cell') {
+    const order={id:'order',cell_payload:args.p_payload,status:'pending',checkout_origin:args.p_origin,checkout_expires_at:new Date(Date.now()+1860000).toISOString()};
+    calls.push({table:'pending_cell_orders',method:'insert',args:[[{cell_payload:args.p_payload}]]});
+    return {data:{status:'reserved',order},error:null};
+   }
+   if(name==='record_checkout_refund') {calls.push({table:'pending_cell_orders',method:'update',args:[{status:'cell_taken_refunded'}]});return {data:true,error:null};}
+   if(name==='save_free_cell' || name==='finish_checkout_cell') {
+    if(options.existingCell) return {data:{status:'refund_required'},error:null};
+    calls.push({table:'cells',method:'insert',args:[[args.p_payload]]});
+    if(args.p_payload.links?.length) calls.push({table:'cell_links',method:'insert',args:[args.p_payload.links]});
+    if(args.p_payload.images?.length) calls.push({table:'cell_images',method:'insert',args:[args.p_payload.images]});
+    calls.push({table:'pending_cell_orders',method:'update',args:[{status:'paid'}]});
+    return {data:{status:name==='save_free_cell'?'created':'paid',cell_id:'created'},error:null};
+   }
+   throw Error('Unexpected RPC '+name);
+  }})}, stripe:Stripe,
  };
+ mocks['../../../lib/checkout'] = load('lib/checkout.ts',mocks,env);
  mocks['../../../lib/posting-rate-limit'] = load('lib/posting-rate-limit.ts',mocks,env);
  const route = load(`app/api/${name}/route.ts`, mocks, env);
  return {calls, post: body => route.POST({json:async()=>body, text:async()=>'',headers:new Headers({'stripe-signature':'fake','x-vercel-forwarded-for':'203.0.113.1'}),url:'https://app.invalid/api'})};
 }
-const base = {x:0,y:0,title:'test',viewerId:'viewer',images:[{image_url:'image-unchanged',original_image_url:'original-unchanged'}]};
+const base = {x:0,y:0,checkoutAttemptId:'test-request-123456',price_yen:100,title:'test',viewerId:'viewer',images:[{image_url:'image-unchanged',original_image_url:'original-unchanged'}]};
 for (const name of ['create-cell','create-checkout-session']) {
  test(`${name}: invalid array and legacy links rejected before DB/Checkout`, async () => {
   for (const value of bad) for (const legacy of [false,true]) {
@@ -108,12 +131,12 @@ test('webhook retains signature, payment and duplicate processing guards for inv
   assert.equal(result.status,options.badSignature ? 400 : 200);
   assert.equal(calls.some(c=>['insert','delete','update'].includes(c.method) || c.refund),false);
   if(options.orderStatus) assert.equal(result.data.alreadyProcessed,true);
-  else assert.equal(calls.length,0);
+  else if(options.badSignature) assert.equal(calls.length,0);
  }
 });
 test('webhook keeps cell-taken refund flow and idempotency key with invalid links', async () => {
  const {calls,post}=setup('stripe-webhook',{...base,link_url:'javascript:alert(1)'},{existingCell:{id:'taken'}});
- assert.equal((await post()).data.refunded,true);
+ assert.equal((await post()).data.status,'cell_taken_refunded');
  assert.equal(calls.some(c=>c.method==='insert'),false);
  assert.equal(calls.find(c=>c.refund).refund[1].idempotencyKey,'appicel-cell-taken-refund-order');
  assert.equal(calls.find(c=>c.table==='pending_cell_orders' && c.method==='update').args[0].status,'cell_taken_refunded');

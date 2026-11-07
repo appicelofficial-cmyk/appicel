@@ -34,7 +34,8 @@ function setup(overrides = {}) {
       if (name === "next/server") return {
         NextResponse: { json: (data, options) => ({ data, status: options?.status || 200, headers: options?.headers }) },
       };
-      return require(name);
+      if(name.endsWith("/maintenance")) return {maintenanceResponse:()=>null};
+ return require(name);
     },
   });
   const post = (input = valid, ip = "203.0.113.1") => exports.POST({

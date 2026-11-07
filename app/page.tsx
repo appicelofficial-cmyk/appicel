@@ -13,12 +13,14 @@ import {
 import { SiLine } from "react-icons/si";
 import Cropper from "react-easy-crop";
 import { POST_LINK_ERROR, postLinkHref, validatePostLink, validatePostLinks } from "../lib/post-links";
-import { supabase } from "../lib/supabase";
+import { Availability, boardCounts, clampBoardPosition, liveCoordinates, observeBoardViewport, parseAvailability } from "../lib/board";
 import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
+import { supabase } from "../lib/supabase";
 
 const GRID_SIZE = 32;
 const CELL_SIZE = 24;
 const GAP_SIZE = 2;
+const BOARD_SIDE_WIDTH = 256;
 
 const PLANS = {
   normal_free_1d: {
@@ -84,6 +86,13 @@ const LINK_TYPES = [
 ];
 
 export default function Home() {
+  const [availability, setAvailability] = useState<Availability | null>(null);
+  const [availabilityError, setAvailabilityError] = useState(false);
+  const availabilityRequestRef = useRef(0);
+  const [checkoutStatus, setCheckoutStatus] = useState<any>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const checkoutBusyRef = useRef(false);
+  const checkoutDraftRef = useRef<any>(null);
   const [cells, setCells] = useState<any[]>([]);
   const [selectedCell, setSelectedCell] = useState<any | null>(null);
   const [createCell, setCreateCell] = useState<{ x: number; y: number } | null>(null);
@@ -157,11 +166,17 @@ export default function Home() {
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
   const [scale, setScale] = useState(1);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [boardReady, setBoardReady] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const dragRef = useRef({
+    active: false,
+    pointerId: -1,
+    suppressClickUntil: 0,
     isDragging: false,
     startX: 0,
     startY: 0,
@@ -170,6 +185,7 @@ export default function Home() {
   });
 
   const pinchRef = useRef({
+    active: false,
     distance: 0,
     scale: 1,
   });
@@ -262,12 +278,15 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    fitBoard();
-    window.addEventListener("resize", fitBoard);
-
-    return () => {
-      window.removeEventListener("resize", fitBoard);
-    };
+    const container = containerRef.current;
+    if (!container) return;
+    return observeBoardViewport(container, boardSize, view => {
+      scaleRef.current = view.scale;
+      setScale(view.scale);
+      setPosition(view.position);
+      setBoardReady(true);
+    }, () => setPosition(p => clampBoardPosition(p.x, p.y, scaleRef.current,
+      container.clientWidth, container.clientHeight, boardSize)));
   }, []);
 
   useEffect(() => {
@@ -290,38 +309,18 @@ export default function Home() {
   }, [selectedCell?.id]);
   
   useEffect(() => {
-    const refresh = () => {
-      setNowTime(Date.now());
-      if (document.visibilityState !== "visible") return;
-      fetchCells();
-      fetchPvRanking();
-    };
+    const refresh = () => { setNowTime(Date.now()); if (document.visibilityState === "visible") { fetchCells(); fetchPvRanking(); refreshCheckout(); } };
     const refreshTimer = setInterval(refresh, 15000);
+    const clockTimer = setInterval(() => setNowTime(Date.now()), 1000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
-
-    const clockTimer = setInterval(() => {
-      setNowTime(Date.now());
-    }, 1000);
-
+    refreshCheckout();
     return () => {
-      clearInterval(refreshTimer);
-      clearInterval(clockTimer);
+      clearInterval(refreshTimer); clearInterval(clockTimer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
-
-  useEffect(() => {
-    if (selectedCell && !isActiveCell(selectedCell, nowTime)) {
-      setSelectedCell(null);
-      setComments([]);
-      setSelectedCellLinks([]);
-      setSelectedCellImages([]);
-      setCommentAuthor("");
-      setCommentBody("");
-    }
-  }, [nowTime, selectedCell]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -406,52 +405,59 @@ export default function Home() {
     };
   }, []);
   
-  function fitBoard() {
-    if (!containerRef.current) return;
-
-    const cw = containerRef.current.clientWidth;
-    const ch = containerRef.current.clientHeight;
-
-    const nextScale = Math.min(cw / boardSize, ch / boardSize) * 0.96;
-
-    setScale(nextScale);
-    setPosition({ x: 0, y: 0 });
-  }
-
-  function isPcLayout() {
-    return typeof window !== "undefined" && window.innerWidth >= 768;
-  }
-  
   function clampPosition(nextX: number, nextY: number, nextScale = scale) {
-    if (!containerRef.current) {
-      return { x: nextX, y: nextY };
-    }
-
-    const cw = containerRef.current.clientWidth;
-    const ch = containerRef.current.clientHeight;
-
-    const visualSize = boardSize * nextScale;
-
-    const baseMaxX = Math.max((visualSize - cw) / 2, 0);
-    const baseMaxY = Math.max((visualSize - ch) / 2, 0);
-
-    const rankingWidth = isPcLayout() && visualSize > cw ? 280 : 0;
-
-    const minX = -baseMaxX - rankingWidth;
-    const maxX = baseMaxX;
-
-    return {
-      x: Math.min(Math.max(nextX, minX), maxX),
-      y: Math.min(Math.max(nextY, -baseMaxY), baseMaxY),
-    };
+    if (!containerRef.current) return { x: nextX, y: nextY };
+    return clampBoardPosition(nextX, nextY, nextScale, containerRef.current.clientWidth,
+      containerRef.current.clientHeight, boardSize);
   }
 
   async function fetchCells() {
-    const { data, error } = await supabase
-      .from("cells")
-      .select("*")
-      .gt("expires_at", new Date().toISOString());
-    if (!error) setCells(data || []);
+    const sequence = ++availabilityRequestRef.current;
+    try {
+      const [posts, response] = await Promise.all([
+        supabase.from("cells").select("*").gt("expires_at", new Date().toISOString()), fetch("/api/board-availability", { cache: "no-store" }),
+      ]);
+      if (!response.ok) throw new Error();
+      const snapshot = parseAvailability(await response.json(), Date.now());
+      if (sequence !== availabilityRequestRef.current) return;
+      setAvailability(snapshot); setAvailabilityError(false);
+      if (!posts.error && posts.data) setCells(posts.data);
+    } catch {
+      if (sequence === availabilityRequestRef.current) setAvailabilityError(true);
+    }
+  }
+
+  useEffect(() => {
+    if (selectedCell && !isActiveCell(selectedCell, counts?.dbNow || nowTime)) {
+      setSelectedCell(null); setComments([]); setSelectedCellLinks([]);
+      setSelectedCellImages([]); setCommentAuthor(""); setCommentBody("");
+    }
+  }, [nowTime, selectedCell]);
+
+  async function refreshCheckout(action: "cancel" | "resume" | null = null) {
+    if (checkoutBusyRef.current) return;
+    checkoutBusyRef.current = true; setCheckoutBusy(true);
+    try {
+      const response = await fetch("/api/checkout-status", {
+        method: action ? "POST" : "GET", cache: "no-store",
+        ...(action ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) } : {}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "決済状況を確認できません。");
+      setCheckoutStatus(result);
+      if (["paid", "cell_taken_refunded", "expired"].includes(result.status)) {
+        checkoutDraftRef.current = null;
+      }
+      if (action) fetchCells();
+      if (action === "resume" && result.status === "open" && result.url) window.location.href = result.url;
+      if (action === "cancel" && ["open", "processing", "recovering"].includes(result.status)) {
+        alert("まだ解除できません。Stripeの決済状態を確認してから再度お試しください。");
+      }
+    } catch (error: any) {
+      setCheckoutStatus({ status: "error" });
+      if (action) alert(error.message);
+    }
+    finally { checkoutBusyRef.current = false; setCheckoutBusy(false); }
   }
 
   function parseExpiresAt(expiresAt: string) {
@@ -1028,11 +1034,13 @@ export default function Home() {
   }
 
   function getCell(x: number, y: number) {
-    return cells.find((cell) => cell.x === x && cell.y === y && isActiveCell(cell, Math.max(nowTime, Date.now())));
+    return activeCellsByCoordinate.get(`${x},${y}`);
   }
 
   async function handleCellClick(x: number, y: number) {
-    if (dragRef.current.isDragging) return;
+    if (dragRef.current.isDragging || Date.now() < dragRef.current.suppressClickUntil) return;
+    if (!availability || availabilityError) { alert("空き状況を確認できません。再読み込みしてください。"); return; }
+    if (activeHolds.some(h => h.x === x && h.y === y)) { alert("決済手続き中です。"); return; }
 
     const existing = getCell(x, y);
 
@@ -1040,6 +1048,7 @@ export default function Home() {
       openCell(existing);
       return;
     }
+    if (usedCoordinates.has(`${x},${y}`)) { alert("投稿情報を読み込み中です。少し待ってから再確認してください。"); return; }
 
     setCreateCell({ x, y });
   }
@@ -1089,6 +1098,7 @@ export default function Home() {
 
     try {
       const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
+      const isFreePlan = selectedPlanId === "normal_free_1d";
 
       const finalTitle = title.trim();
       const finalAuthor = author.trim() || "名無し";
@@ -1117,77 +1127,91 @@ export default function Home() {
         return;
       }
 
-      const uploadedImages: any[] = [];
+      if (!isFreePlan) {
+        if (checkoutDraftRef.current && (checkoutDraftRef.current.x !== createCell.x || checkoutDraftRef.current.y !== createCell.y)) {
+          alert("前の決済を確認・キャンセルしてから別のセルを選択してください。");
+          await refreshCheckout(); return;
+        }
+        const ownerResponse = await fetch("/api/checkout-owner", { method: "POST" });
+        if (!ownerResponse.ok) { alert("決済の準備に失敗しました。再度お試しください。"); return; }
+      }
+      const requestBody = !isFreePlan && checkoutDraftRef.current ? checkoutDraftRef.current : await (async () => {
+        const uploadedImages: any[] = [];
 
-      const firstFile = imageFiles[0];
-      const firstPreview = imagePreviews[0];
+        const firstFile = imageFiles[0];
+        const firstPreview = imagePreviews[0];
 
-      const originalImageUrlState =
-        await uploadCellImage(
-          firstFile,
-          `original-${firstFile.name}`
-        );
-
-      const croppedBlob =
-        await getCroppedImage(
-          firstPreview,
-          croppedAreaPixels
-        );
-
-      const imageUrl =
-        await uploadCellImage(
-          croppedBlob,
-          "cropped.jpg"
-        );
-
-      uploadedImages.push({
-        image_url: imageUrl,
-        original_image_url:
-          originalImageUrlState,
-        sort_order: 0,
-      });
-
-      for (
-        let i = 1;
-        i < imageFiles.length;
-        i++
-      ) {
-        const file =
-          imageFiles[i];
-
-        const publicUrl =
+        const originalImageUrlState =
           await uploadCellImage(
-            file,
-            `original-${i}-${file.name}`
+            firstFile,
+            `original-${firstFile.name}`
+          );
+
+        const croppedBlob =
+          await getCroppedImage(
+            firstPreview,
+            croppedAreaPixels
+          );
+
+        const imageUrl =
+          await uploadCellImage(
+            croppedBlob,
+            "cropped.jpg"
           );
 
         uploadedImages.push({
-          image_url: publicUrl,
+          image_url: imageUrl,
           original_image_url:
-            publicUrl,
-          sort_order: i,
+            originalImageUrlState,
+          sort_order: 0,
         });
-      }
 
-      const requestBody = {
-        x: createCell.x,
-        y: createCell.y,
-        title: finalTitle,
-        author: finalAuthor,
-        description: finalDescription,
-        link_type: checkedLinks.links[0]?.link_type || "other",
-        link_url: checkedLinks.links[0]?.link_url || "",
-        image_url: uploadedImages[0].image_url,
-        original_image_url: uploadedImages[0].original_image_url,
-        images: uploadedImages,
-        deletePassword: deletePassword.trim(),
-        planId: selectedPlanId,
-        viewerId: getViewerId(),
-        commentsDisabled,
-        links: checkedLinks.links,
-      };
+        for (
+          let i = 1;
+          i < imageFiles.length;
+          i++
+        ) {
+          const file =
+            imageFiles[i];
 
-      const isFreePlan = selectedPlanId === "normal_free_1d";
+          const publicUrl =
+            await uploadCellImage(
+              file,
+              `original-${i}-${file.name}`
+            );
+
+          uploadedImages.push({
+            image_url: publicUrl,
+            original_image_url:
+              publicUrl,
+            sort_order: i,
+          });
+        }
+
+        const requestBody = {
+          x: createCell.x,
+          y: createCell.y,
+          title: finalTitle,
+          author: finalAuthor,
+          description: finalDescription,
+          link_type: checkedLinks.links[0]?.link_type || "other",
+          link_url: checkedLinks.links[0]?.link_url || "",
+          image_url: uploadedImages[0].image_url,
+          original_image_url: uploadedImages[0].original_image_url,
+          images: uploadedImages,
+          deletePassword: deletePassword.trim(),
+          planId: selectedPlanId,
+          viewerId: getViewerId(),
+          commentsDisabled,
+          checkoutAttemptId: crypto.randomUUID(),
+          links: checkedLinks.links,
+        };
+
+
+
+        return requestBody;
+      })();
+      if (!isFreePlan) checkoutDraftRef.current = requestBody;
 
       const response = await fetch(
         isFreePlan
@@ -1206,10 +1230,17 @@ export default function Home() {
 
       if (!response.ok) {
         alert(result.error || "投稿に失敗しました");
+        if (response.status === 400) checkoutDraftRef.current = null;
+        await refreshCheckout(); fetchCells();
         return;
       }
 
       if (!isFreePlan) {
+        if (result.status) {
+          await refreshCheckout(); fetchCells();
+          if (result.status === "paid") { setCreateCell(null); alert("決済が完了し、投稿が反映されました。"); }
+          return;
+        }
         if (!result.url) {
           alert("決済ページを開けませんでした");
           return;
@@ -1246,6 +1277,7 @@ export default function Home() {
     } catch (error: any) {
       console.error(error);
       alert(error.message || "投稿処理に失敗しました");
+      await refreshCheckout(); fetchCells();
     } finally {
       if (!keepLoading) {
         savingCellRef.current = false;
@@ -1265,31 +1297,26 @@ export default function Home() {
   }
 
   function handlePointerDown(e: React.PointerEvent) {
-    dragRef.current = {
-      isDragging: false,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: position.x,
-      lastY: position.y,
-    };
+    if (e.button !== 0 || pinchRef.current.active) return;
+    dragRef.current = { active: true, pointerId: e.pointerId, isDragging: false,
+      suppressClickUntil: 0, startX: e.clientX, startY: e.clientY, lastX: position.x, lastY: position.y };
   }
-
   function handlePointerMove(e: React.PointerEvent) {
-    if (e.buttons !== 1) return;
-
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId || pinchRef.current.active) return;
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
     if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-      dragRef.current.isDragging = true;
+      drag.isDragging = true;
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
     }
-
-    const fixed = clampPosition(
-      dragRef.current.lastX + dx,
-      dragRef.current.lastY + dy
-    );
-
-    setPosition(fixed);
+    if (drag.isDragging) setPosition(clampPosition(drag.lastX + dx, drag.lastY + dy));
+  }
+  function endBoardPointer(e: React.PointerEvent) {
+    const drag = dragRef.current;
+    if (drag.pointerId !== e.pointerId) return;
+    if (drag.isDragging || e.type === "pointercancel") drag.suppressClickUntil = Date.now() + 300;
+    drag.active = false; drag.isDragging = false; drag.pointerId = -1;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   }
 
   function getTouchDistance(touches: React.TouchList) {
@@ -1300,6 +1327,9 @@ export default function Home() {
 
   function handleTouchStart(e: React.TouchEvent) {
     if (e.touches.length === 2) {
+      pinchRef.current.active = true;
+      dragRef.current.active = false;
+      dragRef.current.suppressClickUntil = Date.now() + 300;
       pinchRef.current.distance = getTouchDistance(e.touches);
       pinchRef.current.scale = scale;
     }
@@ -1322,16 +1352,33 @@ export default function Home() {
     }
   }
 
+  function endBoardTouch() {
+    const moved = pinchRef.current.active || dragRef.current.isDragging;
+    pinchRef.current.active = false;
+    dragRef.current.active = false; dragRef.current.isDragging = false;
+    if (moved) dragRef.current.suppressClickUntil = Date.now() + 300;
+  }
+  const counts = availability ? boardCounts(availability, nowTime) : null;
+  const activeHolds = availability && counts ? liveCoordinates(availability.holds, counts.dbNow) : [];
+  const heldCoordinates = new Set(activeHolds.map(h => `${h.x},${h.y}`));
+  const usedCoordinates = new Set(availability && counts ? liveCoordinates(availability.cells, counts.dbNow).map(c => `${c.x},${c.y}`) : []);
+  const activeCellsByCoordinate = new Map(cells.filter(c => parseExpiresAt(c.expires_at) > (counts?.dbNow || nowTime)).map(c => [`${c.x},${c.y}`, c]));
+  const visibleRanking = pvRanking.filter((item: any) => isActiveCell(item.cell, counts?.dbNow || nowTime)).slice(0, 20);
   const grid = [];
 
   for (let y = 0; y < GRID_SIZE; y++) {
     for (let x = 0; x < GRID_SIZE; x++) {
       const cellData = getCell(x, y);
+      const isHeld = !cellData && heldCoordinates.has(`${x},${y}`);
+      const isUsed = usedCoordinates.has(`${x},${y}`);
       const isPremium = Boolean(cellData?.is_premium);
 
       grid.push(
         <div
           key={`${x}-${y}`}
+          data-cell={`${x},${y}`}
+          title={isHeld ? "決済手続き中" : `${x},${y}`}
+          aria-label={isHeld ? `${x},${y} 決済手続き中` : `${x},${y}`}
           onClick={() => handleCellClick(x, y)}
           className={`
             cursor-pointer
@@ -1350,26 +1397,42 @@ export default function Home() {
                 src={cellData.image_url}
                 alt={cellData.title}
                 className="w-full h-full object-cover"
+                draggable={false}
               />
-            ) : cellData ? (
+            ) : cellData || isUsed ? (
               <div className="w-full h-full bg-green-500" />
-            ) : null}
+            ) : isHeld ? <div className="w-full h-full bg-amber-500/70" /> : null}
         </div>
       </div>
     );
     }
   }
 
-  const visibleRanking = pvRanking.filter((item: any) => isActiveCell(item.cell, nowTime)).slice(0, 20);
-
   return (
-    <main className="min-h-screen md:h-screen bg-black text-white overflow-y-auto md:overflow-hidden">
-      <h1 className="text-4xl font-bold text-center h-[70px] flex items-center justify-center">
+    <main className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
+      <h1 className="text-4xl font-bold text-center h-[70px] shrink-0 flex items-center justify-center">
         Appicel
       </h1>
+      {/* Reuse main's 40px notification slot instead of reserving a second empty row. */}
+      <div className="h-10 shrink-0 flex items-center justify-center text-center text-sm" aria-live="polite">
+        <div>
+        {availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
+          : counts ? `残り${counts.remaining}セル ・ 仮押さえ中${counts.held}セル（全1,024セル）` : "空き状況を取得中…"}
+        <span className="ml-3 text-amber-400">■ 決済手続き中</span>
+        </div>
+      </div>
+      {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
+        <div className="shrink-0 text-center p-2 bg-amber-950 text-sm">
+          {checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。"}
+          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("resume")}>決済を再開・確認</button>
+          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("cancel")}>キャンセルして解除</button>
+          {checkoutStatus.status === "recovering" && <span>通信結果を確認中です。確認できない間は期限まで確保します。</span>}
+          {checkoutStatus.status === "error" && <span>決済状況を取得できません。再確認してください。</span>}
+        </div>
+      )}
       
-      <div className="h-10 flex items-center justify-center">
-        {cellNotice && isActiveCell(cellNoticeCell, nowTime) && (
+      {cellNotice && isActiveCell(cellNoticeCell, counts?.dbNow || nowTime) && (
+      <div className="h-10 shrink-0 flex items-center justify-center">
           <button
             onClick={() => {
               if (cellNoticeCell) {
@@ -1380,21 +1443,35 @@ export default function Home() {
           >
             {cellNotice}
           </button>
-        )}
       </div>
+      )}
 
-      <div className="md:relative md:h-[calc(100vh-110px)] flex flex-col md:block overflow-visible md:overflow-hidden">
+      <div
+        className="flex flex-col xl:grid xl:grid-cols-[var(--board-side-width)_minmax(0,1fr)_var(--board-side-width)] xl:flex-1 xl:min-h-0 overflow-visible xl:overflow-hidden"
+        style={{ "--board-side-width": `${BOARD_SIDE_WIDTH}px` } as React.CSSProperties}
+      >
+        <div data-testid="board-reserve" aria-hidden="true" className="hidden xl:block" />
         <div
           ref={containerRef}
-          className="h-[68vh] md:h-full w-full flex items-center justify-center overflow-hidden touch-none"
+          data-testid="board-viewport"
+          aria-busy={!boardReady}
+          style={{ pointerEvents: boardReady ? undefined : "none" }}
+          className="h-[68vh] xl:h-full w-full min-w-0 flex items-center justify-center overflow-hidden touch-none"
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
+          onPointerUp={endBoardPointer}
+          onPointerCancel={endBoardPointer}
+          onLostPointerCapture={endBoardPointer}
+          onPointerLeave={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) endBoardPointer(e); }}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
+          onTouchEnd={endBoardTouch}
+          onTouchCancel={endBoardTouch}
         >
           <div
-            className="grid"
+            className="grid shrink-0 select-none"
+            data-testid="board-grid"
             style={{
               width: boardSize,
               height: boardSize,
@@ -1402,13 +1479,14 @@ export default function Home() {
               gridTemplateColumns: `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`,
               transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
               transformOrigin: "center center",
+              visibility: boardReady ? "visible" : "hidden",
             }}
           >
             {grid}
           </div>
         </div>
 
-        <aside className="h-auto md:h-full md:w-64 md:absolute md:right-0 md:top-0 border-t md:border-t-0 md:border-l border-gray-800 bg-zinc-950 p-3 pb-24 md:pb-3 overflow-visible md:overflow-y-auto">
+        <aside data-testid="board-ranking" className="h-auto xl:h-full min-w-0 border-t xl:border-t-0 xl:border-l border-gray-800 bg-zinc-950 p-3 pb-24 xl:pb-3 overflow-visible xl:overflow-y-auto">
           <h2 className="text-sm font-bold mb-3 text-center">
             24時間閲覧ランキング(TOP20)
           </h2>
@@ -1445,8 +1523,8 @@ export default function Home() {
         </aside>
       </div>
 
-      {selectedCell && isActiveCell(selectedCell, nowTime) && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
+      {selectedCell && isActiveCell(selectedCell, counts?.dbNow || nowTime) && (
+        <div data-testid="cell-detail" className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
           <div className="relative bg-zinc-900 p-6 rounded-xl w-[400px] max-w-[90vw] max-h-[90vh] overflow-y-auto border border-gray-700">
             <button
               onClick={() => {

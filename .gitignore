@@ -16,6 +16,9 @@
 # next.js
 /.next/
 /out/
+/.local-board-preview/
+/.local-reservation-concurrency/
+/.local-stripe-sandbox/
 
 # production
 /build

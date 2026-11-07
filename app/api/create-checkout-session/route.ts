@@ -1,3 +1,6 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
+import { checkoutOwner } from "../../../lib/checkout-owner";
+import { attachSession, checkoutParams, findCheckoutSession, rpc, settleCheckout } from "../../../lib/checkout";
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
 import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
@@ -79,6 +82,8 @@ function hashPassword(password: string, salt: string) {
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   try {
     const body = await request.json();
 
@@ -96,10 +101,12 @@ export async function POST(request: Request) {
       commentsDisabled,
     } = body;
 
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 31 || y < 0 || y > 31) {
-      return NextResponse.json({ error: "座標が正しくありません" }, { status: 400 });
+    const owner = checkoutOwner(request);
+    if (!owner) return NextResponse.json({ error: "決済の準備をやり直してください。" }, { status: 409 });
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 31 || y < 0 || y > 31 ||
+        typeof body.checkoutAttemptId !== "string" || !/^[a-zA-Z0-9-]{16,80}$/.test(body.checkoutAttemptId)) {
+      return NextResponse.json({ error: "セルまたは決済リクエストが正しくありません。" }, { status: 400 });
     }
-
     const selectedPlanId = String(planId || "") as PlanId;
     const plan = PLANS[selectedPlanId];
 
@@ -185,40 +192,7 @@ export async function POST(request: Request) {
     const attempt = await reservePostingAttempt(request, "create-checkout-session");
     if (!attempt.ok) return attempt.response;
     const supabaseAdmin = attempt.admin;
-    const stripe = new Stripe(stripeSecretKey);
-
-    const now = new Date().toISOString();
-    // Only the selected coordinate; never rely on browser cleanup.
-    const { error: cleanupError } = await supabaseAdmin
-      .from("cells")
-      .delete()
-      .eq("x", x).eq("y", y).lte("expires_at", now);
-    if (cleanupError) {
-      return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
-    }
-
-    // 決済開始前にセルが空いているか確認
-    const { data: existingCell, error: existingCellError } = await supabaseAdmin
-      .from("cells")
-      .select("id")
-      .eq("x", x)
-      .eq("y", y)
-      .gt("expires_at", now)
-      .maybeSingle();
-
-    if (existingCellError) {
-      return NextResponse.json(
-        { error: POSTING_UNAVAILABLE },
-        { status: 503 }
-      );
-    }
-
-    if (existingCell) {
-      return NextResponse.json(
-        { error: "このセルはすでに埋まっています" },
-        { status: 409 }
-      );
-    }
+    const stripe = new Stripe(stripeSecretKey, { timeout: 10000, maxNetworkRetries: 0 });
 
     const firstLink = finalLinks[0];
     const firstImage = finalImages[0];
@@ -239,6 +213,7 @@ export async function POST(request: Request) {
       original_image_url: firstImage.original_image_url,
       has_delete_password: Boolean(finalDeletePassword),
       plan_id: selectedPlanId,
+      plan_label: plan.label,
       is_premium: plan.isPremium,
       price_yen: plan.priceYen,
       rental_days: plan.rentalDays,
@@ -256,77 +231,40 @@ export async function POST(request: Request) {
       passwordHash = hashPassword(finalDeletePassword, passwordSalt);
     }
 
-    const { data: order, error: orderError } = await supabaseAdmin
-      .from("pending_cell_orders")
-      .insert([
-        {
-          plan_id: selectedPlanId,
-          status: "pending",
-          cell_payload: cellPayload,
-          password_hash: passwordHash,
-          password_salt: passwordSalt,
-        },
-      ])
-      .select("id")
-      .single();
-
-    if (orderError) {
-      return NextResponse.json(
-        { error: POSTING_UNAVAILABLE },
-        { status: 503 }
-      );
-    }
-
-    const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      new URL(request.url).origin;
-
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      locale: "ja",
-      client_reference_id: order.id,
-      metadata: {
-        orderId: order.id,
-        planId: selectedPlanId,
-      },
-      line_items: [
-        {
-          price_data: {
-            currency: "jpy",
-            unit_amount: plan.priceYen,
-            product_data: {
-              name: `Appicel ${plan.label}`,
-            },
-          },
-          quantity: 1,
-        },
-      ],
-      success_url: `${siteUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${siteUrl}/?payment=cancel`,
+    const reserved = await rpc(supabaseAdmin, "reserve_checkout_cell", {
+      p_payload: cellPayload, p_owner_hash: owner, p_ip_hash: attempt.ipHash,
+      p_request_key: body.checkoutAttemptId,
+      p_origin: process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin,
+      p_password_hash: passwordHash, p_salt: passwordSalt,
     });
-
-    const { error: updateError } = await supabaseAdmin
-      .from("pending_cell_orders")
-      .update({
-        stripe_session_id: session.id,
-      })
-      .eq("id", order.id);
-
-    if (updateError) {
-      return NextResponse.json(
-        { error: POSTING_UNAVAILABLE },
-        { status: 503 }
-      );
+    if (!reserved.order) {
+      const message = reserved.status === "owner_limit" ? "決済中のセルがあります。先に再開またはキャンセルしてください。"
+        : reserved.status === "ip_limit" ? "同じ接続元で決済中のセルが多くなっています。しばらくお待ちください。"
+        : "このセルは投稿済み、または決済手続き中です。";
+      return NextResponse.json({ error: message }, { status: 409 });
     }
-
-    return NextResponse.json({
-      ok: true,
-      url: session.url,
-    });
+    const order = reserved.order;
+    let session = reserved.status === "existing" ? await findCheckoutSession(stripe, order) : null;
+    if (!session) {
+      const expiresAt = Math.floor(Date.parse(order.checkout_expires_at) / 1000);
+      // Never retry creation outside its initial window, even after Stripe prunes its key.
+      if (Date.now() / 1000 > expiresAt - 1805 || order.status !== "pending") {
+        return NextResponse.json({ error: "決済状況を確認中です。決済中セルの確認から再開してください。" }, { status: 409 });
+      }
+      session = await stripe.checkout.sessions.create(checkoutParams(order), {
+        idempotencyKey: `appicel-checkout-${order.id}`,
+      });
+    }
+    await attachSession(supabaseAdmin, order, session);
+    if (session.payment_status === "paid") {
+      const result = await settleCheckout(supabaseAdmin, stripe, order, session);
+      return NextResponse.json({ ok: true, status: result.status });
+    }
+    if (session.status !== "open" || !session.url) {
+      return NextResponse.json({ error: "この決済は終了しています。決済状況を確認してください。" }, { status: 409 });
+    }
+    return NextResponse.json({ ok: true, url: session.url });
   } catch {
-    return NextResponse.json(
-      { error: POSTING_UNAVAILABLE },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
   }
 }

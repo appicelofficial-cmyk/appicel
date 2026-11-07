@@ -1,3 +1,5 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
+import { rpc } from "../../../lib/checkout";
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
 import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
@@ -104,6 +106,8 @@ async function countFreePosts(
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   try {
     const body = await request.json();
 
@@ -126,9 +130,8 @@ export async function POST(request: Request) {
     } = body;
 
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 31 || y < 0 || y > 31) {
-      return NextResponse.json({ error: "座標が正しくありません" }, { status: 400 });
+      return NextResponse.json({ error: "セルの座標が正しくありません。" }, { status: 400 });
     }
-
     const selectedPlanId = String(planId || "normal_free_1d") as PlanId;
     const plan = PLANS[selectedPlanId];
 
@@ -247,159 +250,25 @@ export async function POST(request: Request) {
       }
     }
 
-    // A browser no longer deletes expired rows. Reuse only this coordinate,
-    // through service_role, and stop if cleanup failed (e.g. an unexpected FK).
-    const now = new Date().toISOString();
-    const { error: cleanupError } = await supabaseAdmin.from("cells")
-      .delete().eq("x", x).eq("y", y).lte("expires_at", now);
-    if (cleanupError) {
-      return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
-    }
-    const { data: existingCell, error: existingCellError } = await supabaseAdmin.from("cells")
-      .select("id").eq("x", x).eq("y", y).gt("expires_at", now).maybeSingle();
-    if (existingCellError) {
-      return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
-    }
-    if (existingCell) {
-      return NextResponse.json({ error: "このセルはすでに埋まっています" }, { status: 409 });
-    }
-
-    const expiresAt = new Date(
-      Date.now() + plan.rentalDays * 24 * 60 * 60 * 1000
-    ).toISOString();
-
     const firstLink = finalLinks[0];
     const firstImage = finalImages[0];
-
-    const commentsEnabled = plan.isPremium
-      ? !Boolean(commentsDisabled)
-      : true;
-    
-    const { data: cell, error: cellError } = await supabaseAdmin
-      .from("cells")
-      .insert([
-        {
-          x,
-          y,
-          title: finalTitle,
-          author: finalAuthor,
-          description: finalDescription,
-          link_type: firstLink?.link_type || null,
-          link_url: firstLink?.link_url || null,
-          image_url: firstImage.image_url,
-          original_image_url: firstImage.original_image_url,
-          expires_at: expiresAt,
-          has_delete_password: Boolean(finalDeletePassword),
-          plan_id: selectedPlanId,
-          is_premium: plan.isPremium,
-          price_yen: plan.priceYen,
-          rental_days: plan.rentalDays,
-          viewer_id: finalViewerId,
-          comments_enabled: commentsEnabled,
-        },
-      ])
-      .select("id")
-      .single();
-
-    if (cellError) {
-      return NextResponse.json(
-        { error: POSTING_UNAVAILABLE },
-        { status: 503 }
-      );
-    }
-
-    const { error: imageError } = await supabaseAdmin
-      .from("cell_images")
-      .insert(
-        finalImages.map((image: any) => ({
-          cell_id: cell.id,
-          image_url: image.image_url,
-          original_image_url: image.original_image_url,
-          sort_order: image.sort_order,
-        }))
-      );
-
-    if (imageError) {
-      await supabaseAdmin.from("cells").delete().eq("id", cell.id);
-
-      return NextResponse.json(
-        { error: POSTING_UNAVAILABLE },
-        { status: 503 }
-      );
-    }
-
-    if (finalLinks.length > 0) {
-      const { error: linkError } = await supabaseAdmin
-        .from("cell_links")
-        .insert(
-          finalLinks.map((link: any) => ({
-            cell_id: cell.id,
-            link_type: link.link_type,
-            link_url: link.link_url,
-            sort_order: link.sort_order,
-          }))
-        );
-
-      if (linkError) {
-        await supabaseAdmin.from("cells").delete().eq("id", cell.id);
-
-        return NextResponse.json(
-          { error: POSTING_UNAVAILABLE },
-          { status: 503 }
-        );
-      }
-    }
-
-    if (finalDeletePassword) {
-      const salt = randomBytes(16).toString("hex");
-      const passwordHash = hashPassword(finalDeletePassword, salt);
-
-      const { error: passwordError } = await supabaseAdmin
-        .from("cell_delete_passwords")
-        .insert([
-          {
-            cell_id: cell.id,
-            password_hash: passwordHash,
-            salt,
-          },
-        ]);
-
-      if (passwordError) {
-        await supabaseAdmin.from("cells").delete().eq("id", cell.id);
-
-        return NextResponse.json(
-          { error: POSTING_UNAVAILABLE },
-          { status: 503 }
-        );
-      }
-    }
-
-    if (selectedPlanId === "normal_free_1d") {
-      const { error: freePostError } = await supabaseAdmin
-        .from("free_cell_posts")
-        .insert([
-          {
-            viewer_id: finalViewerId,
-            ip_hash: ipHash,
-            cell_id: cell.id,
-          },
-        ]);
-
-      if (freePostError) {
-        await supabaseAdmin.from("cells").delete().eq("id", cell.id);
-
-        return NextResponse.json(
-          { error: POSTING_UNAVAILABLE },
-          { status: 503 }
-        );
-      }
-    }
-
-    return NextResponse.json({ ok: true, cellId: cell.id });
+    const salt = finalDeletePassword ? randomBytes(16).toString("hex") : null;
+    const result = await rpc(supabaseAdmin, "save_free_cell", {
+      p_payload: {
+        x, y, title: finalTitle, author: finalAuthor, description: finalDescription,
+        link_type: firstLink?.link_type || null, link_url: firstLink?.link_url || null,
+        image_url: firstImage.image_url, original_image_url: firstImage.original_image_url,
+        has_delete_password: Boolean(finalDeletePassword), plan_id: selectedPlanId,
+        is_premium: plan.isPremium, price_yen: plan.priceYen, rental_days: plan.rentalDays,
+        viewer_id: finalViewerId, comments_enabled: true, links: finalLinks, images: finalImages,
+      },
+      p_ip_hash: ipHash, p_password_hash: salt ? hashPassword(finalDeletePassword, salt) : null, p_salt: salt,
+    });
+    if (result.status === "daily_limit") return NextResponse.json({ error: "無料通常1日セルは1人1日3回までです。" }, { status: 429 });
+    if (result.status === "busy") return NextResponse.json({ error: "このセルは投稿済み、または決済手続き中です。" }, { status: 409 });
+    if (result.status !== "created") throw new Error("Save unavailable");
+    return NextResponse.json({ ok: true, cellId: result.cell_id });
   } catch {
-    return NextResponse.json(
-      { error: POSTING_UNAVAILABLE },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
   }
 }

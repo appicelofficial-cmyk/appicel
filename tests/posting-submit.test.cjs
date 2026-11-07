@@ -23,7 +23,7 @@ const setters = ['setCreateCell', 'setTitle', 'setAuthor', 'setLinkType', 'setLi
 const dependencies = ['createCell', 'savingCellRef', 'setIsSavingCell', 'PLANS', 'selectedPlanId',
   'title', 'author', 'description', 'imageFiles', 'imagePreviews', 'croppedAreaPixels',
   'links', 'validatePostLinks', 'getCroppedImage', 'deletePassword', 'getViewerId',
-  'commentsDisabled', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
+  'commentsDisabled', 'checkoutDraftRef','refreshCheckout','crypto', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
 const exportsUI = {};
 vm.runInNewContext(ts.transpileModule(`export function createSubmitter(context: any) {
   const { ${dependencies.join(',')} } = context;
@@ -39,7 +39,7 @@ function setup(planId, imageCount, failAt) {
   const state = { requests: [], messages: [], resets: [], busy: [] };
   const error = '回数が多くなっています。123秒後に再度お試しください。';
   const context = {
-    createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
+    checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
     setIsSavingCell: value => state.busy.push(value),
     PLANS: { normal_free_1d: { descriptionMax: 200, imageMax: 2 }, premium_1d: { descriptionMax: 500, imageMax: 5 } },
     selectedPlanId: planId, title: '入力したタイトル', author: '投稿者', description: '説明',
@@ -51,6 +51,7 @@ function setup(planId, imageCount, failAt) {
     getViewerId: () => 'viewer', commentsDisabled: false,
     fetch: async (url, init) => {
       state.requests.push({ url, init });
+      if(url==='/api/checkout-owner') return {ok:true};
       const upload = url === '/api/upload-cell-image';
       const failed = failAt === 'upload' ? upload : failAt === 'submit' ? !upload : false;
       return { ok: !failed, status: failed ? 429 : 200, json: async () => failed
@@ -68,7 +69,7 @@ test('UI: same-tick double submission sends one workflow; 429 keeps input and st
     const { save, state, context, error } = setup(planId, count, 'submit');
     await Promise.all([save(), save()]);
     assert.equal(state.requests.filter(r => r.url === '/api/upload-cell-image').length, count + 1);
-    assert.equal(state.requests.filter(r => r.url !== '/api/upload-cell-image').length, 1);
+    assert.equal(state.requests.filter(r => r.url === '/api/create-cell' || r.url === '/api/create-checkout-session').length, 1);
     assert.equal(state.requests.at(-1).url, planId === 'normal_free_1d' ? '/api/create-cell' : '/api/create-checkout-session');
     assert.deepEqual(state.messages, [error]); assert.deepEqual(state.resets, []);
     assert.deepEqual(state.busy, [true, false]); assert.equal(context.savingCellRef.current, false);
@@ -78,17 +79,24 @@ test('UI: same-tick double submission sends one workflow; 429 keeps input and st
 test('UI: upload 429 stops later uploads and submission while preserving form', async () => {
   const { save, state, context, error } = setup('premium_1d', 5, 'upload');
   await Promise.all([save(), save()]);
-  assert.equal(state.requests.length, 1); assert.deepEqual(state.messages, [error]);
+  assert.equal(state.requests.length, 2); assert.deepEqual(state.messages, [error]);
   assert.deepEqual(state.resets, []); assert.equal(context.savingCellRef.current, false);
 });
 test('UI: paid success retains lock through navigation; free success resets form', async () => {
   const paid = setup('premium_1d', 5);
   await paid.save(); await paid.save();
-  assert.equal(paid.state.requests.length, 7);
+  assert.equal(paid.state.requests.length, 8);
   assert.equal(paid.context.window.location.href, 'https://checkout.invalid');
   assert.equal(paid.context.savingCellRef.current, true); assert.deepEqual(paid.state.busy, [true]);
   const free = setup('normal_free_1d', 2);
   await free.save(); assert.equal(free.state.requests.length, 4);
   assert.equal(free.state.resets.some(r => r.setter === 'setTitle' && r.value === ''), true);
   assert.equal(free.context.savingCellRef.current, false);
+});
+test('UI: manual retry reuses uploaded URLs and the same checkout operation instead of uploading again',async()=>{
+  const {save,state}=setup('premium_1d',5,'submit');
+  await save();await save();
+  assert.equal(state.requests.filter(r=>r.url==='/api/upload-cell-image').length,6);
+  const submits=state.requests.filter(r=>r.url==='/api/create-checkout-session');
+  assert.equal(submits.length,2);assert.equal(submits[0].init.body,submits[1].init.body);
 });

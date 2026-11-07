@@ -10,8 +10,7 @@ const crypto = require('node:crypto');
 const compiled = new Map();
 const scopes = ['create-cell', 'create-checkout-session', 'upload-cell-image'];
 const valid = {
-  x: 0, y: 0,
-  title: 'test', viewerId: 'viewer', planId: 'normal_free_1d',
+  x:0,y:0,checkoutAttemptId:'test-request-123456',title: 'test', viewerId: 'viewer', planId: 'normal_free_1d',
   links: [{ link_type: 'other', link_url: 'example.com' }],
   images: [{ image_url: 'image', original_image_url: 'original' }],
 };
@@ -25,6 +24,22 @@ function setup(options = {}) {
   const database = options.database || { now: 1000000, attempts: new Map() };
   const admin = {
     rpc: async (name, args) => {
+      if(name!=='consume_posting_attempt') {
+        if(options.dbError) return {data:null,error:{message:'private DB secret'}};
+        state.events.push(name);
+        if(name==='attach_checkout_session') return {data:true,error:null};
+        if(name==='reserve_checkout_cell') {
+          state.writes.push({table:'pending_cell_orders',method:'insert',args:[[{cell_payload:args.p_payload}]]});
+          return {data:{status:'reserved',order:{id:'created',status:'pending',cell_payload:args.p_payload,checkout_origin:args.p_origin,checkout_expires_at:new Date(Date.now()+1860000).toISOString()}},error:null};
+        }
+        if(name==='save_free_cell') {
+          state.legacyHashes=state.legacyHashes||[];
+          state.writes.push({table:'cells',method:'insert',args:[[args.p_payload]]});
+          state.writes.push({table:'free_cell_posts',method:'insert',args:[[{ip_hash:args.p_ip_hash}]]});
+          return {data:{status:'created',cell_id:'created'},error:null};
+        }
+        throw Error('Unexpected RPC');
+      }
       state.events.push('limit'); state.rpc.push({ name, args });
       if (options.rpcThrows) throw Error('private RPC secret');
       if ('rpcResult' in options) return options.rpcResult;
@@ -68,11 +83,12 @@ function setup(options = {}) {
       this.checkout = { sessions: { create: async value => {
         state.events.push('stripe'); state.sessions.push(value);
         if (options.stripeThrows) throw Error('private Stripe secret');
-        return { id: 'session', url: 'https://checkout.invalid/session' };
+        return { id: 'session', url: 'https://checkout.invalid/session',status:'open',client_reference_id:'created',metadata:{orderId:'created'},expires_at:value.expires_at };
       } } };
     }
   }
   const mocks = {
+    '../../../lib/checkout-owner':{checkoutOwner:()=> 'a'.repeat(64)},
     '@supabase/supabase-js': { createClient: () => admin },
     'next/server': { NextResponse: { json: (data, init) => ({ data, status: init?.status || 200, headers: init?.headers }) } },
     stripe: Stripe,

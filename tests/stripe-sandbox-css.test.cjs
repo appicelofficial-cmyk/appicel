@@ -1,0 +1,35 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const os=require('node:os');
+const {spawnSync}=require('node:child_process');const {compile}=require('@tailwindcss/node');const {Scanner}=require('@tailwindcss/oxide');
+const postcss=require('postcss');const tailwind=require('@tailwindcss/postcss');
+const {withSandboxSources,withoutSandboxSources}=require('../scripts/sandbox-support/sandbox-tailwind.cjs');
+test('Git-ignored sources are absent by default and generated explicitly without scanning other files',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sandbox-css-test-'));
+ t.after(()=>{const absolute=path.resolve(dir);assert.equal(path.dirname(absolute),path.resolve(os.tmpdir()));assert.ok(path.basename(absolute).startsWith('sandbox-css-test-'));fs.rmSync(absolute,{recursive:true,force:true});});
+ assert.equal(spawnSync('git',['init','--quiet',dir]).status,0);fs.writeFileSync(path.join(dir,'.gitignore'),'*\n');
+ fs.mkdirSync(path.join(dir,'app'),{recursive:true});fs.mkdirSync(path.join(dir,'lib'),{recursive:true});
+ fs.mkdirSync(path.join(dir,'node_modules'),{recursive:true});fs.mkdirSync(path.join(dir,'app/node_modules'),{recursive:true});
+ fs.writeFileSync(path.join(dir,'app/page.tsx'),'<main className="bg-black text-white flex shrink-0 grid border border-gray-800 min-h-screen md:flex-row h-[68vh]" />');
+ fs.writeFileSync(path.join(dir,'lib/ui.ts'),'export const style = "rounded-xl";');
+ fs.writeFileSync(path.join(dir,'settings.json'),'["bg-fuchsia-950"]');
+ fs.writeFileSync(path.join(dir,'.env.local'),'bg-orange-950');
+ fs.writeFileSync(path.join(dir,'node_modules/secret.tsx'),'bg-pink-950');
+ fs.writeFileSync(path.join(dir,'app/node_modules/secret.tsx'),'bg-lime-950');
+ fs.writeFileSync(path.join(dir,'outside.tsx'),'bg-indigo-950');
+ // Resolve the installed Tailwind dependency without scanning its source tree.
+ fs.symlinkSync(path.resolve(__dirname,'../node_modules/tailwindcss'),path.join(dir,'node_modules/tailwindcss'),'junction');
+ const from=path.join(dir,'app/globals.css');const original='@import "tailwindcss";\n.premium-cell { position: relative; }\n';
+ fs.writeFileSync(from,original);
+ const before=await postcss([tailwind({base:dir,optimize:false})]).process(original,{from});
+ assert.ok(before.css.includes('.premium-cell'));assert.ok(!before.css.includes('.bg-black'));assert.ok(!before.css.includes('.shrink-0'));
+ const fixed=withSandboxSources(original);fs.writeFileSync(from,fixed);
+ assert.equal(withSandboxSources(fixed),fixed);assert.equal(withoutSandboxSources(fixed),original);
+ const compiler=await compile(fixed,{base:path.dirname(from),from,onDependency:()=>{}});
+ assert.equal(compiler.root,'none');const scanner=new Scanner({sources:compiler.sources});const candidates=scanner.scan();
+ assert.deepEqual(scanner.files.map(f=>path.relative(dir,f).replaceAll('\\','/')).sort(),['app/page.tsx','lib/ui.ts']);
+ const after=await postcss([tailwind({base:dir,optimize:false})]).process(fixed,{from});
+ for(const name of ['bg-black','text-white','flex','shrink-0','grid','border-gray-800','rounded-xl'])assert.ok(after.css.includes('.'+name),name);
+ assert.ok(after.css.includes('.md\\:flex-row'));assert.ok(after.css.includes('.h-\\[68vh\\]'));
+ for(const name of ['bg-fuchsia-950','bg-orange-950','bg-pink-950','bg-lime-950','bg-indigo-950'])assert.ok(!candidates.includes(name),name);
+ assert.equal(fs.readFileSync(path.join(dir,'.gitignore'),'utf8'),'*\n');
+});

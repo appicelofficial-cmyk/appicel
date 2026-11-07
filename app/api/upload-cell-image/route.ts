@@ -1,3 +1,4 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
@@ -30,6 +31,8 @@ function getContentType(format: string) {
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   try {
     // -----------------------------
     // Originチェック

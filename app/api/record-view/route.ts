@@ -1,3 +1,4 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
@@ -6,6 +7,8 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   let body: unknown;
   try {
     body = await request.json();

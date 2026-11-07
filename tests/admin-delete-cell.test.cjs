@@ -49,7 +49,8 @@ function setup(overrides = {}) {
           } }) }),
         }),
       };
-      return require(name);
+      if(name.endsWith("/maintenance")) return {maintenanceResponse:()=>null};
+ return require(name);
     },
   });
   const post = (input = valid, headers = { "x-vercel-forwarded-for": "203.0.113.1" }) =>

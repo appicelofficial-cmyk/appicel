@@ -1,3 +1,4 @@
+import { maintenanceResponse } from "../../../lib/maintenance";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
@@ -10,6 +11,8 @@ function fail(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse("public");
+  if (maintenance) return maintenance;
   let input: unknown;
   try {
     input = await request.json();

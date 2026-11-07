@@ -11,6 +11,7 @@ const compile = code => ts.transpileModule(code, { compilerOptions: {
 } }).outputText;
 const expiry = {};
 vm.runInNewContext(compile(fs.readFileSync('lib/cell-expiry.ts','utf8')),{exports:expiry,Date});
+const board={};vm.runInNewContext(compile(fs.readFileSync('lib/board.ts','utf8')),{exports:board,Date});
 const pageText = fs.readFileSync('app/page.tsx','utf8');
 const ast = ts.createSourceFile('page.tsx',pageText,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const stateNames=[];
@@ -27,7 +28,7 @@ const expired={id:'expired',x:0,y:0,title:'EXPIRED_TITLE',expires_at:'2026-10-30
 
 function render(overrides={}) {
   const changes={}, effects=[], timers=new Map(), listeners=new Map(), queries=[];
-  const context={nowTime:now,cells:[expired,active],pvRanking:[{cell:expired,count:10},{cell:active,count:1}],...overrides};
+  const context={availability:{server_now:new Date(now).toISOString(),receivedAt:now,cells:[],holds:[]},nowTime:now,cells:[expired,active],pvRanking:[{cell:expired,count:10},{cell:active,count:1}],...overrides};
   const react={
     useState:initial=>{
       const name=stateNames[react.index++];
@@ -53,6 +54,7 @@ function render(overrides={}) {
   const exports={};
   vm.runInNewContext(compile(pageText),{
     exports,Date:Clock,console,
+    fetch:async url=>({ok:true,json:async()=>url.includes("board-availability")?{server_now:new Date(now).toISOString(),cells:[],holds:[]}:{status:"none"}}),
     window:browser,document:browser,
     setInterval:(callback,ms)=>{timers.set(ms,callback);return ms;},
     clearInterval:ms=>timers.delete(ms),
@@ -61,6 +63,7 @@ function render(overrides={}) {
       if(name==='react')return react;
       if(name==='react/jsx-runtime')return jsx;
       if(name==='../lib/cell-expiry')return expiry;
+      if(name==='../lib/board')return board;
       if(name==='../lib/supabase')return {supabase};
       if(name==='../lib/post-links')return {};
       if(name.startsWith('react-icons/') || name==='react-easy-crop')return new Proxy({}, {get:()=>()=>null});

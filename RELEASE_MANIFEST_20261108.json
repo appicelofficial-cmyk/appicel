@@ -1,0 +1,453 @@
+{
+  "base": "8ea6b99ce2a7050c165cad4aef055c1448bbe5e5",
+  "files": [
+    {
+      "file": ".gitignore",
+      "sha256": "5f36884c1ba6961db65cd1bb0bd9dda5a2dae6163058d7c303a24374f5312b38"
+    },
+    {
+      "file": "AGENTS.md",
+      "sha256": "e3447d84251880fb34cfae09131cb4c57471529bbfe60976a3245793cf621627"
+    },
+    {
+      "file": "app/api/admin-delete-cell/route.ts",
+      "sha256": "c2d314f7f406eaec3d0235e80360cc63ff3b65cf701e2a9f5e9c043a1c2e0d6c"
+    },
+    {
+      "file": "app/api/board-availability/route.ts",
+      "sha256": "7d11977d3fb1b2dd67117545384f6c702261ff5ad9a21c1f0c29a1081a018477"
+    },
+    {
+      "file": "app/api/checkout-owner/route.ts",
+      "sha256": "2f24becabfa6e601224e258eb566a4854088f545b042741a1df801d264a0e3d1"
+    },
+    {
+      "file": "app/api/checkout-status/route.ts",
+      "sha256": "145eb8349e0bb406f0d1191d041255f335fbf950efb5f632c897291154d35f78"
+    },
+    {
+      "file": "app/api/create-cell/route.ts",
+      "sha256": "8b09036096cbb91c6531bee38f2d9bae910f2dd965d5e28351c03e87707391af"
+    },
+    {
+      "file": "app/api/create-checkout-session/route.ts",
+      "sha256": "fbc42be2986bc1ca09ef342e382ac51f39e06eaa9908005157f4cbdb109911d0"
+    },
+    {
+      "file": "app/api/create-comment/route.ts",
+      "sha256": "954f73cd191981028aa3772265a39cc17c84f5f856f8e28e36931859f32cb010"
+    },
+    {
+      "file": "app/api/payment-result/route.ts",
+      "sha256": "a248ba65b5478a2e60a27070e5811883ff98584e1bd74dee9a1fe3a673cf04e1"
+    },
+    {
+      "file": "app/api/record-view/route.ts",
+      "sha256": "e6430cf71591c1565eb4390e79428073c03fae8d7cd143bf4dd510f976ca6170"
+    },
+    {
+      "file": "app/api/stripe-webhook/route.ts",
+      "sha256": "2033cdb520c3c5c147b33b0b4c03f44ceb897a2e4cb256dec1a23bf41e517c34"
+    },
+    {
+      "file": "app/api/upload-cell-image/route.ts",
+      "sha256": "94dbfe04f91d2089bc7f288d09426997290d43342687d7d0703a3e19b65e66ec"
+    },
+    {
+      "file": "app/api/user-delete-cell/route.ts",
+      "sha256": "5115d14adfa20559f8b4c03042c57b65c941fd3717c7b4b66d87482e43a8d8a1"
+    },
+    {
+      "file": "app/favicon.ico",
+      "sha256": "2b8ad2d33455a8f736fc3a8ebf8f0bdea8848ad4c0db48a2833bd0f9cd775932"
+    },
+    {
+      "file": "app/globals.css",
+      "sha256": "ed5629fe68ba690d2369dc748e69f9b6e9b682c6e7df704f730ac727a6edefd8"
+    },
+    {
+      "file": "app/layout.tsx",
+      "sha256": "b98a24027c5c78385b127baf3c2f4f29b18c2c8c19c0beed8c74bb57bd98e4ef"
+    },
+    {
+      "file": "app/page.tsx",
+      "sha256": "c8e538fde055405096522de9b33031529ef4be33b8c4190ecfc830f09ccf4d22"
+    },
+    {
+      "file": "CLAUDE.md",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    {
+      "file": "eslint.config.mjs",
+      "sha256": "870f1adccecf3051cbcd9fd307cef51d7633cf510979c181a81f4b1797273493"
+    },
+    {
+      "file": "lib/board.ts",
+      "sha256": "920fb015a95273dfedb2568dee411ac49c5751a3dd9f504db4af430c721613b9"
+    },
+    {
+      "file": "lib/cell-expiry.ts",
+      "sha256": "b92e9d6c02da70abad2e3a89eb35eab0ec3f1b209c2b6916d52ec5f05a055b90"
+    },
+    {
+      "file": "lib/checkout-owner.ts",
+      "sha256": "9f5ff9f7fefdb43d89c68028649028b9e38c977a2ab4016772e6d57106ef3284"
+    },
+    {
+      "file": "lib/checkout.ts",
+      "sha256": "c3e1f51d3de06d241d22669b9c1a4111f64cc1b89cbdb04d39bea9c4a6a53030"
+    },
+    {
+      "file": "lib/maintenance.ts",
+      "sha256": "d3760357d163686f3e9ee462099306d151dee1317c7d0f42b11681a716370b42"
+    },
+    {
+      "file": "lib/post-links.ts",
+      "sha256": "f19b3bd3a420d947dbb176a9a9e963b6abad46bdf6ede5dc06866082f4b691bd"
+    },
+    {
+      "file": "lib/posting-rate-limit.ts",
+      "sha256": "e9ef0946aae4a42e5ad12eb650e570485bff16a1fa1c295b006fd1e8d2a974b7"
+    },
+    {
+      "file": "lib/supabase.js",
+      "sha256": "5f19083295ac6b3ebe91460377450528e38f78a9b8b15e534f7cf850ca8898bf"
+    },
+    {
+      "file": "lib/webhook-audit.ts",
+      "sha256": "5f031ff8cc0e88f1c85f00706e9277c625db30ef7fc1e6beaf70a4586d67d964"
+    },
+    {
+      "file": "next.config.ts",
+      "sha256": "614bce25b089c3f19b1e17a6346c74b858034040154c6621e7d35303004767cc"
+    },
+    {
+      "file": "package-lock.json",
+      "sha256": "d0d5710567d70155c52ef2f861fec640ecbed750c6dc0b1167c22dc3a72f5f52"
+    },
+    {
+      "file": "package.json",
+      "sha256": "98760d13d9170e7d99292511c4e8bacb157c2afa038c29ad15d965399ef9968d"
+    },
+    {
+      "file": "postcss.config.mjs",
+      "sha256": "dfac7ac2d86d326a0e5adb024e7943c181393ed17a5fcb8f0315b24c7da6ddde"
+    },
+    {
+      "file": "public/file.svg",
+      "sha256": "2b67812c325c199a02536cdbeea0c593a72f707d323b72ee3e08dbab06753bd4"
+    },
+    {
+      "file": "public/globe.svg",
+      "sha256": "b614b9bf183925957661ac851498fe1d8029fd43a62fbfed86f9e2624a57e7cf"
+    },
+    {
+      "file": "public/next.svg",
+      "sha256": "55995dfad6ecb4945a1e856ddca03c5e16aa5bf13fd21b4df6a74ae79357bcfc"
+    },
+    {
+      "file": "public/vercel.svg",
+      "sha256": "f081337b2fee635b455b63275406a3e7f39d6a014e25ad90dab5a67e62a12ac4"
+    },
+    {
+      "file": "public/window.svg",
+      "sha256": "644768c4aaeb4767bce293344eeb0c125fb804a94d801440424072202d85e3a1"
+    },
+    {
+      "file": "README.md",
+      "sha256": "60b55ff7df79af72590f9524208e46642bc32bdc175cdad41349681c0e2f958f"
+    },
+    {
+      "file": "scripts/check-board-layout.cjs",
+      "sha256": "25ac623c6327452e8cf3a07e388995f26f130f0145b8128a467bddaa018801ce"
+    },
+    {
+      "file": "scripts/inspect-sandbox-css.cjs",
+      "sha256": "e3441c5599cf0594933f61e1b3eb232652f3484126c04826bb611176ea05ee3a"
+    },
+    {
+      "file": "scripts/local-board-preview.cjs",
+      "sha256": "539020a481f367f7bb0335ac72f07b9dace7b4b25f208138b9fbb93db23a0ff2"
+    },
+    {
+      "file": "scripts/prepare-board-reference.cjs",
+      "sha256": "8d67f7f466c3395c12864ac1e2aa7c67d7db4d22071759ccb529c357787dcf07"
+    },
+    {
+      "file": "scripts/prepare-stripe-sandbox.cjs",
+      "sha256": "17b3b24076f112911c35474fad298a678cb24c69478c7ae547fa3dad2525568b"
+    },
+    {
+      "file": "scripts/reservation-concurrency.cjs",
+      "sha256": "0457c8b792f164e5ce4ec80a80288846b93e9cc7b5f2e7d894825578837ec4af"
+    },
+    {
+      "file": "scripts/reservation-diagnostics.cjs",
+      "sha256": "66f6e59003e38b1474efcf5fac06f6255de312352ad90d4cbed38940b49f36a9"
+    },
+    {
+      "file": "scripts/reservation-tls.cjs",
+      "sha256": "623742b85398382300425ae7830a8723ab607c74743e2c837bc253143c03a5ca"
+    },
+    {
+      "file": "scripts/sandbox-support/configure.ps1",
+      "sha256": "db211ba13ae09e8edb8b5eac49f7b9a29830a19de48fba0176edc4c23d84a8c4"
+    },
+    {
+      "file": "scripts/sandbox-support/diagnose-metadata.ps1",
+      "sha256": "42303d27538554da7dc4917590d84d9259ff0d8e53f230bba801429d44c7c560"
+    },
+    {
+      "file": "scripts/sandbox-support/inspect-checkout-sessions.cjs",
+      "sha256": "3ec1625b37d444bc21aa0a8020d53a3ac60feed44c58b91f5470243760dd7313"
+    },
+    {
+      "file": "scripts/sandbox-support/inspect-checkout-sessions.ps1",
+      "sha256": "ef11fbd2ace91b4c1387a8689ea8b00d667ef64ca52f902232e0b377d386a287"
+    },
+    {
+      "file": "scripts/sandbox-support/listener-audit.cjs",
+      "sha256": "4dbd46b8d9b95d24a5a6735e4f08dcf3b4fc25b125a4e6d1a4f9c7e35b25c7ec"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox-clipboard.ps1",
+      "sha256": "28283727f5ef248d9c613486964477f32b39e3b3475479435ac6d6dea7332eed"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox-diagnose.cjs",
+      "sha256": "3ccaaac953e8e07d3a1224c614f08ac9f12d3d7099c9a7c75ae18e7883acf1b0"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox-guard.cjs",
+      "sha256": "e396ab16bbe71cd280c57c431fbe7fd7ce6c78d649668038cede3658f2d8538f"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox-metadata.ps1",
+      "sha256": "c27212599fa3c2b556b97513a3e6358e5a47a1bec570b5e36f01bac947006a72"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox-tailwind.cjs",
+      "sha256": "c0a82e21bd72a653a81d06d86cb061d60abfafe458a8bb09e7c839e5c652c22d"
+    },
+    {
+      "file": "scripts/sandbox-support/sandbox.cjs",
+      "sha256": "0db0454b93e2d84d53f15fe5fc75192f32a170b4ea16c1ad9620babf07c4dc2f"
+    },
+    {
+      "file": "scripts/sandbox-support/update-keys.md",
+      "sha256": "ae5defffabad26cde677e4a75e99faa91d2f1540d79aec2203c3224fc88a78b6"
+    },
+    {
+      "file": "scripts/sandbox-support/update-keys.ps1",
+      "sha256": "61175a0908990cc61ac99a5948b29afff8f6bac8124552875f19d49191de8ea8"
+    },
+    {
+      "file": "scripts/sandbox-support/update-settings-validate.cjs",
+      "sha256": "d20bca3747b27bfeeec50182efa848e66c0000464b2e4548cf7121611d407462"
+    },
+    {
+      "file": "scripts/smoke-maintenance.cjs",
+      "sha256": "a9183f62f3f0513d5ead1b923b83f6ae1e5960360b6f5bfcdbc3a274a5898cb9"
+    },
+    {
+      "file": "scripts/verify-sandbox-tailwind.cjs",
+      "sha256": "c66dafcbceb6b0d12710859e176ff07b671264b6e3575e4a7b7882e563eb1c79"
+    },
+    {
+      "file": "scripts/verify-test-http-write-denial.cjs",
+      "sha256": "3ec53bbf64337a6d56266bca17266dda338c596b472bbaf665fb3958c262d62e"
+    },
+    {
+      "file": "supabase/ADMIN_DELETE_RATE_LIMIT.md",
+      "sha256": "b7c9ac8cc6fa6c7d9bcc80c615fcb2166ead33a90efde13a79f2d108eb89fbb3"
+    },
+    {
+      "file": "supabase/CELL_RESERVATIONS_INTEGRATION_20261104.md",
+      "sha256": "d652d3aca43f7289aff2307e906a9bd722b4658b19b3a69a31c5fed935be79be"
+    },
+    {
+      "file": "supabase/CELL_RESERVATIONS_RELEASE_20261108.md",
+      "sha256": "8175a2e1ab74f56015300557ce2d46c16948429088ca2df614ea54fdd6a0ddf4"
+    },
+    {
+      "file": "supabase/CELL_RESERVATIONS_RELEASE_REVIEW_20261104.md",
+      "sha256": "d652d3aca43f7289aff2307e906a9bd722b4658b19b3a69a31c5fed935be79be"
+    },
+    {
+      "file": "supabase/CELL_RESERVATIONS.md",
+      "sha256": "b170f35d50a8c755b746317b209be34a161176f113d7025908c11d9a43943606"
+    },
+    {
+      "file": "supabase/CELLS_WRITE_LOCKDOWN.md",
+      "sha256": "ab6db9bdc233bcb844c6b7c4989bd967d368b71a8855d74f6677b9d7d7af0f67"
+    },
+    {
+      "file": "supabase/close_browser_cell_writes.sql",
+      "sha256": "f56150c18a4d35c9da123dfee7a24695783a4852e91db6ddc71f9a4ba57b878b"
+    },
+    {
+      "file": "supabase/CREATE_COMMENT.md",
+      "sha256": "dff070427ee6a5d9670f26f767063ab0bb6f72a7692929d08302677de60143e1"
+    },
+    {
+      "file": "supabase/inspect_cell_reservations_postflight.sql",
+      "sha256": "08edd823f2d0df95837b1216d592b120548a8fdc7efb3d32d98381b2bd886328"
+    },
+    {
+      "file": "supabase/inspect_cell_reservations_preflight.sql",
+      "sha256": "2f34650e4bf96e03fba7937a717bb50f95d6a58019f5852034e41b7476d0a1b9"
+    },
+    {
+      "file": "supabase/inspect_cells_write_lockdown.sql",
+      "sha256": "785cf633cf2c4017d785013619713c8609a8efed776de88232df8807add0be4e"
+    },
+    {
+      "file": "supabase/inspect_comments_policies.sql",
+      "sha256": "8fd1b4f90e42956a4d0da2a349c5424fe647679f3f991bca3975a7ff62a69d8c"
+    },
+    {
+      "file": "supabase/migrations/202610290001_secure_cell_views.sql",
+      "sha256": "4701c503f4a3c7c9f0f56e439413ab1eeb89d57b3070b3b5b041992cd9e9340e"
+    },
+    {
+      "file": "supabase/migrations/202610290002_secure_comments.sql",
+      "sha256": "e69b545d0eaca8ff58a1ac9a6ccac73cafe2089a394b4aa86289d80b34ccb8df"
+    },
+    {
+      "file": "supabase/migrations/202610290003_admin_delete_rate_limit.sql",
+      "sha256": "9a10faf3defd11b0aedadfd1881106aed5da4d06887451cc074b1ff8b642d056"
+    },
+    {
+      "file": "supabase/migrations/202610300001_posting_rate_limits.sql",
+      "sha256": "d52b46b8abab174163ebd34a8546cbbf0f37105f4d9bb60e94a521f1c4dc3e00"
+    },
+    {
+      "file": "supabase/migrations/202610300002_cell_reservations.sql",
+      "sha256": "dd2fe353f4e4eda59e8d2eaf8804d285238ac1e09cb9a02d1edd70c03a6aba78"
+    },
+    {
+      "file": "supabase/POSTING_RATE_LIMITS.md",
+      "sha256": "26ede0dd3925eebbb98e8a8ff17b8e31ec2e856a93b5b622b892cf1d677e1433"
+    },
+    {
+      "file": "supabase/RECORD_VIEW.md",
+      "sha256": "b091b011ab6eab48efa8272f2e98230eac65593520cd770e6e1febb3d6d8eda5"
+    },
+    {
+      "file": "tests/admin-delete-cell.test.cjs",
+      "sha256": "c260cbe8b061f68df0dc19b33bbb14bc82836ac16dbfc14a96483c5906bf726d"
+    },
+    {
+      "file": "tests/board-viewport.test.cjs",
+      "sha256": "05e76d811d04b50ce438f2a4d9d464f608a1529ab4f31d50e2feb28e4e35ab98"
+    },
+    {
+      "file": "tests/board.test.cjs",
+      "sha256": "7eb3b3718fc671f6edf387c6aba56070b6033a7dcc8cd67bc1395439ec6b4b88"
+    },
+    {
+      "file": "tests/cell-expiry-ui.test.cjs",
+      "sha256": "f2c052be5e8561196c6ff4bafd63872554ce77b568f4e922e168d43d5ecad408"
+    },
+    {
+      "file": "tests/cell-reuse-db.test.cjs",
+      "sha256": "5bc9b3e9f2388e77e30769e139d6b81c298eb6a618cadf915713f66bd2bf0755"
+    },
+    {
+      "file": "tests/cells-write-lockdown-db.test.cjs",
+      "sha256": "4794c24274a00d51226970176cdad9424b52b6bd6a0693f42bc80cad2fcbcc99"
+    },
+    {
+      "file": "tests/checkout-session-inspection.test.cjs",
+      "sha256": "74fe4b7deddba775b71f6a2ad74b7ed3d91b3e82972b8c6486b4d44fb2a00d13"
+    },
+    {
+      "file": "tests/checkout-session-stdin.test.cjs",
+      "sha256": "b3aa293cdddd63be1a9bf06a3ce294c9e79e1fbe18555ff41aa5a4166b1b31d1"
+    },
+    {
+      "file": "tests/checkout.test.cjs",
+      "sha256": "09a3b25f4074bf81ba33ee952b6baff045c52370c3256a3c863fbdc4d05760b2"
+    },
+    {
+      "file": "tests/create-comment.test.cjs",
+      "sha256": "e3ca1454fe8be86a60cb2d7d4ac8775cfa2cda5197a14bdfdf64ad81842aa541"
+    },
+    {
+      "file": "tests/fixtures/reservation-schema.sql",
+      "sha256": "5fd331ca1cd22bcf301fe0cca7cdc6afc45ad488d583dfbe80fdd1db40173891"
+    },
+    {
+      "file": "tests/http-write-denial.test.cjs",
+      "sha256": "cd94e5e855b64cb532117f04a3d26e79ed0b5120c70750e027648d9055a30781"
+    },
+    {
+      "file": "tests/listener-audit.test.cjs",
+      "sha256": "9e258cf60d9d7f1814e1d89b6920871e8cffd903f5cf73be246bf01e243f3371"
+    },
+    {
+      "file": "tests/maintenance.test.cjs",
+      "sha256": "dcb876891eae2ac66fa20aeee56d342fe413d50ed18c0aa127ae6286ede9d6a8"
+    },
+    {
+      "file": "tests/post-links.test.cjs",
+      "sha256": "623a8d2ccaee045af26cb2694ebdb1f9961d4e60d57e47c2043e49f305065c20"
+    },
+    {
+      "file": "tests/posting-rate-limit.test.cjs",
+      "sha256": "053b2b5e6c46df5bdc41324169611956a876d3c5eed0861cbfd2ad561520aa4c"
+    },
+    {
+      "file": "tests/posting-submit.test.cjs",
+      "sha256": "fd259c9464d6f673a854a11fb7bce1065012dd086ccbe13e451fbd93b984afd2"
+    },
+    {
+      "file": "tests/reservation-concurrency-offline.test.cjs",
+      "sha256": "490022fda634b573a5340e9d25a4e18ab3fc88ebaf7d3606cdca0acab2983dbb"
+    },
+    {
+      "file": "tests/reservation-diagnostics.test.cjs",
+      "sha256": "e144d57642e29e4a46b09fb264c19884101396b32f1ca7e413f8dff4b1292c57"
+    },
+    {
+      "file": "tests/reservation-tls.test.cjs",
+      "sha256": "8ff4fce9e97d23822b107137c8401315415423b29172e52f0401651b6a6cda1d"
+    },
+    {
+      "file": "tests/reservations-db.test.cjs",
+      "sha256": "ad47c73963bd436933d6998a896713d11e1e543a75063728f1bdc4374187fd54"
+    },
+    {
+      "file": "tests/stripe-sandbox-clipboard.test.cjs",
+      "sha256": "ff425c454d52a7a78e8e46bd5a9a4379590f0d860436523a9446317b1805a05a"
+    },
+    {
+      "file": "tests/stripe-sandbox-css.test.cjs",
+      "sha256": "79c2195d3c2b11edc3e00de73fed994bb974712d5e92c8693b3a11a1a6a7e237"
+    },
+    {
+      "file": "tests/stripe-sandbox-diagnostics.test.cjs",
+      "sha256": "2cd3acc262bd54ea941b9a1fc20a45faeb21e9d0a39019c4d10d2330ada16def"
+    },
+    {
+      "file": "tests/stripe-sandbox-metadata.test.cjs",
+      "sha256": "676cc938a940f0d7a5feaa4b7818697d11512bf4ae81da800e7aa50d9bdcf8e0"
+    },
+    {
+      "file": "tests/stripe-sandbox-offline.test.cjs",
+      "sha256": "8677448d122213ec874d560dd43e836b44c69f824765d4576765a54e6be0d2f6"
+    },
+    {
+      "file": "tests/stripe-sandbox-update.test.cjs",
+      "sha256": "a75b0d3379b179233cc97d1eb92dfb62c33ff79c1bf66c1aaad7325eefad63e2"
+    },
+    {
+      "file": "tsconfig.json",
+      "sha256": "498c8fd1bb73e406eb296b9edd89e42cc5469d25c57849f54de8137f5b6001a1"
+    },
+    {
+      "file": "RELEASE_FILES_20261108.md",
+      "sha256": "4fe9474ffc79c71d2fdb2f86b829c0c6e375df347ebbe3f43db84a36eb22addd"
+    }
+  ]
+}
