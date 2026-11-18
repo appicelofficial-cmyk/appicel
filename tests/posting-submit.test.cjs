@@ -20,7 +20,7 @@ assert.equal(functions.length, 2);
 const setters = ['setCreateCell', 'setTitle', 'setAuthor', 'setLinkType', 'setLinkUrl',
   'setDescription', 'setDeletePassword', 'setSelectedPlanId', 'setCommentsDisabled',
   'setImageFiles', 'setImagePreviews', 'setLinks', 'setCrop', 'setZoom', 'setCroppedAreaPixels'];
-const dependencies = ['createCell', 'savingCellRef', 'setIsSavingCell', 'PLANS', 'selectedPlanId',
+const dependencies = ['editingSlotId', 'setChoosingAnotherCell', 'createCell', 'savingCellRef', 'setIsSavingCell', 'PLANS', 'selectedPlanId',
   'title', 'author', 'description', 'imageFiles', 'imagePreviews', 'croppedAreaPixels',
   'links', 'validatePostLinks', 'getCroppedImage', 'deletePassword', 'getViewerId',
   'commentsDisabled', 'checkoutDraftRef','refreshCheckout','crypto', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
@@ -39,7 +39,7 @@ function setup(planId, imageCount, failAt) {
   const state = { requests: [], messages: [], resets: [], busy: [] };
   const error = '回数が多くなっています。123秒後に再度お試しください。';
   const context = {
-    checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
+    editingSlotId:'11111111-1111-4111-8111-111111111111',setChoosingAnotherCell:v=>state.choosing=v,checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
     setIsSavingCell: value => state.busy.push(value),
     PLANS: { normal_free_1d: { descriptionMax: 200, imageMax: 2 }, premium_1d: { descriptionMax: 500, imageMax: 5 } },
     selectedPlanId: planId, title: '入力したタイトル', author: '投稿者', description: '説明',
@@ -89,7 +89,7 @@ test('UI: paid success retains lock through navigation; free success resets form
   assert.equal(paid.context.window.location.href, 'https://checkout.invalid');
   assert.equal(paid.context.savingCellRef.current, true); assert.deepEqual(paid.state.busy, [true]);
   const free = setup('normal_free_1d', 2);
-  await free.save(); assert.equal(free.state.requests.length, 4);
+  await free.save(); assert.equal(free.state.requests.length, 5);
   assert.equal(free.state.resets.some(r => r.setter === 'setTitle' && r.value === ''), true);
   assert.equal(free.context.savingCellRef.current, false);
 });
@@ -99,4 +99,15 @@ test('UI: manual retry reuses uploaded URLs and the same checkout operation inst
   assert.equal(state.requests.filter(r=>r.url==='/api/upload-cell-image').length,6);
   const submits=state.requests.filter(r=>r.url==='/api/create-checkout-session');
   assert.equal(submits.length,2);assert.equal(submits[0].init.body,submits[1].init.body);
+});
+
+test('UI: editing conflict keeps title, body, links, images and allows selecting another cell',async()=>{
+ const {save,state,context}=setup('premium_1d',2);
+ const previous=context.fetch;
+ context.fetch=async(url,init)=>url==='/api/create-checkout-session'?{ok:false,status:409,json:async()=>({code:'editing_conflict',error:'busy'})}:previous(url,init);
+ // Recreate because dependencies are captured when constructing the submitter.
+ await exportsUI.createSubmitter(context)();
+ assert.equal(state.choosing,true);assert.equal(context.checkoutDraftRef.current,null);
+ assert.deepEqual(state.resets,[]);assert.equal(context.title,'入力したタイトル');assert.equal(context.description,'説明');
+ assert.equal(context.links.length,1);assert.equal(context.imageFiles.length,2);assert.equal(context.imagePreviews[0],'blob:preview');
 });

@@ -64,6 +64,8 @@ function render(overrides={}) {
       if(name==='react/jsx-runtime')return jsx;
       if(name==='../lib/cell-expiry')return expiry;
       if(name==='../lib/board')return board;
+      if(name==='../lib/cell-presentation') {const e={};vm.runInNewContext(compile(fs.readFileSync('lib/cell-presentation.ts','utf8')),{exports:e,require:()=>expiry});return e;}
+      if(name==='../lib/editor-session') {const e={};vm.runInNewContext(compile(fs.readFileSync('lib/editor-session.ts','utf8')),{exports:e});return e;}
       if(name==='../lib/supabase')return {supabase};
       if(name==='../lib/post-links')return {};
       if(name.startsWith('react-icons/') || name==='react-easy-crop')return new Proxy({}, {get:()=>()=>null});
@@ -137,4 +139,41 @@ test('clock makes no network calls; polling/focus use SELECT only and dispose al
   result.listeners.get('focus')();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(result.queries.filter(q=>q.method==='select').length,4);
   dispose();assert.equal(result.timers.size,0);assert.equal(result.listeners.size,0);
+});
+
+test('selecting a different empty cell keeps all form inputs and leaves choosing mode',async()=>{
+ const result=render({createCell:{x:0,y:0},choosingAnotherCell:true,title:'draft title',description:'draft body',links:[{link_url:'https://example.com'}],imageFiles:['file'],imagePreviews:['preview']});
+ const target=nodes(result.tree).find(n=>n.props['data-cell']==='2,0');await target.props.onClick();
+ assert.deepEqual({...result.changes.createCell},{x:2,y:0});assert.equal(result.changes.choosingAnotherCell,false);
+ for(const name of ['title','description','links','imageFiles','imagePreviews','croppedAreaPixels'])assert.equal(name in result.changes,false);
+});
+test('board uses corrected DB time for fresh and ending classes and payment holds override editors',()=>{
+ const end=new Date(now+24*3600000).toISOString();
+ const fresh={...active,expires_at:end,rental_days:1};
+ const result=render({cells:[fresh],nowTime:now-86400000,availability:{server_now:new Date(now).toISOString(),receivedAt:now-86400000,cells:[],holds:[{x:2,y:0,expires_at:end}],editors:[{x:2,y:0,expires_at:end},{x:3,y:0,expires_at:end}]}});
+ const all=nodes(result.tree);
+ assert.ok(all.find(n=>n.props['data-cell']==='1,1').props.className.includes('cell-new'));
+ assert.equal(all.find(n=>n.props['data-cell']==='2,0').props.title,'決済手続き中');
+ assert.equal(all.find(n=>n.props['data-cell']==='3,0').props.title,'ほかのユーザーが編集中');
+ assert.ok(JSON.stringify(result.tree).includes('残り1023セル'));
+ const ending=render({cells:[{...fresh,expires_at:new Date(now+3600000).toISOString(),is_premium:true}],selectedCell:{...fresh,expires_at:new Date(now+3600000).toISOString()}});
+ assert.ok(nodes(ending.tree).find(n=>n.props['data-cell']==='1,1').props.className.includes('cell-ending'));
+ assert.ok(JSON.stringify(ending.tree).includes('残り60分'));
+});
+
+test('both frames lose the fresh class exactly one hour after posting', () => {
+  const hour = 3600000;
+  const expires_at = new Date(now + 24 * hour).toISOString();
+  const cells = [
+    {...active, x:1, y:1, expires_at, rental_days:1, is_premium:false},
+    {...active, x:2, y:1, expires_at, rental_days:1, is_premium:true},
+  ];
+  for (const [elapsed, fresh, ending] of [[hour - 1,true,false],[hour,false,false],[23 * hour,false,true]]) {
+    const {tree} = render({cells, nowTime:now + elapsed});
+    for (const coordinate of ['1,1','2,1']) {
+      const frame = nodes(tree).find(node => node.props['data-cell'] === coordinate);
+      assert.equal(frame.props.className.includes('cell-new'), fresh);
+      assert.equal(frame.props.className.includes('cell-ending'), ending);
+    }
+  }
 });

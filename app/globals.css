@@ -26,7 +26,7 @@ body {
     #ff00cc,
     #ff004c
   );
-  animation: appicel-rainbow-spin 1.2s linear infinite;
+  animation: none;
   z-index: 0;
 }
 
@@ -42,4 +42,20 @@ body {
   to {
     transform: rotate(360deg);
   }
+}
+/* The entire cell pulses near expiry, while fresh premium cells spin the frame. */
+.cell-frame { position: relative; --cell-frame-color: rgb(255 255 255 / 58%); }
+.cell-frame:not(.premium-cell) { border-color: var(--cell-frame-color); }
+.cell-frame:not(.premium-cell)::before { content: ""; position: absolute; inset: 0; border: 1px solid transparent; z-index: 2; pointer-events: none; }
+.cell-new:not(.premium-cell) { border-color: #22c55e; }
+.cell-new:not(.premium-cell)::before { border: 0; box-shadow: inset 0 0 0 0.7px #22c55e; }
+.premium-cell.cell-new::before { animation: appicel-rainbow-spin 4s linear infinite; }
+.cell-ending { animation: appicel-cell-pulse 3s ease-in-out infinite; }
+@keyframes appicel-cell-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+ .cell-frame::before, .cell-ending { animation: none !important; }
 }

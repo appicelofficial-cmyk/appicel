@@ -1,13 +1,15 @@
 export type CoordinateExpiry = { x: number; y: number; expires_at: string };
-export type Availability = { server_now: string; cells: CoordinateExpiry[]; holds: CoordinateExpiry[]; receivedAt: number };
+export type Availability = { server_now: string; cells: CoordinateExpiry[]; holds: CoordinateExpiry[]; receivedAt: number; editors?: CoordinateExpiry[]; slots?: { slot_id: string; x: number; y: number }[] };
 export function validCoordinate(x: unknown, y: unknown) {
   return Number.isInteger(x) && Number.isInteger(y) && Number(x) >= 0 && Number(x) < 32 && Number(y) >= 0 && Number(y) < 32;
 }
 export function parseAvailability(value: unknown, receivedAt: number): Availability {
   const v = value as Availability;
   if (!v || !Number.isFinite(Date.parse(v.server_now)) || !Array.isArray(v.cells) || !Array.isArray(v.holds) ||
-    [...v.cells, ...v.holds].some(r => !r || !validCoordinate(r.x, r.y) || !Number.isFinite(Date.parse(r.expires_at)))) throw new Error("Invalid availability");
-  return { server_now: v.server_now, cells: v.cells, holds: v.holds, receivedAt };
+    (v.editors !== undefined && !Array.isArray(v.editors)) || (v.slots !== undefined && !Array.isArray(v.slots)) ||
+    (v.slots || []).some(r => !r || !validCoordinate(r.x,r.y) || typeof r.slot_id !== "string" || !/^[0-9a-f-]{36}$/i.test(r.slot_id)) ||
+    [...v.cells, ...v.holds, ...(v.editors || [])].some(r => !r || !validCoordinate(r.x, r.y) || !Number.isFinite(Date.parse(r.expires_at)))) throw new Error("Invalid availability");
+  return { server_now: v.server_now, cells: v.cells, holds: v.holds, receivedAt, editors: v.editors || [], slots: v.slots || [] };
 }
 export function liveCoordinates(rows: CoordinateExpiry[], now: number) {
   return rows.filter(r => validCoordinate(r.x, r.y) && Date.parse(r.expires_at) > now);

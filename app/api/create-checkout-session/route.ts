@@ -202,6 +202,7 @@ export async function POST(request: Request) {
       : true;
 
     const cellPayload = {
+      slot_id: body.slotId,
       x,
       y,
       title: finalTitle,
@@ -237,11 +238,12 @@ export async function POST(request: Request) {
       p_origin: process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin,
       p_password_hash: passwordHash, p_salt: passwordSalt,
     });
+    if (reserved.status === "editing_conflict") return NextResponse.json({ code: "editing_conflict", error: "ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。" }, { status: 409 });
     if (!reserved.order) {
       const message = reserved.status === "owner_limit" ? "決済中のセルがあります。先に再開またはキャンセルしてください。"
         : reserved.status === "ip_limit" ? "同じ接続元で決済中のセルが多くなっています。しばらくお待ちください。"
         : "このセルは投稿済み、または決済手続き中です。";
-      return NextResponse.json({ error: message }, { status: 409 });
+      return NextResponse.json({ code: reserved.status === "busy" ? "cell_busy" : reserved.status, error: message }, { status: 409 });
     }
     const order = reserved.order;
     let session = reserved.status === "existing" ? await findCheckoutSession(stripe, order) : null;

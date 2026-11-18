@@ -12,7 +12,7 @@ export async function GET() {
     if (error || !data || !Array.isArray(data.cells) || !Array.isArray(data.holds)) throw new Error();
     // Explicit allowlist: never forward order IDs, hashes, or payloads.
     const coordinates = (rows: Record<string, unknown>[]) => rows.map(r => ({ x: r.x, y: r.y, expires_at: r.expires_at }));
-    return NextResponse.json({ server_now: data.server_now, cells: coordinates(data.cells), holds: coordinates(data.holds) }, { headers });
+    return NextResponse.json({ server_now: data.server_now, cells: coordinates(data.cells), holds: coordinates(data.holds), editors: coordinates(data.editors || []), slots: (data.slots || []).map((r: Record<string, unknown>) => ({ slot_id: r.slot_id, x: r.x, y: r.y })) }, { headers });
   } catch {
     return NextResponse.json({ error: "セルの空き状況を取得できません。" }, { status: 503, headers });
   }

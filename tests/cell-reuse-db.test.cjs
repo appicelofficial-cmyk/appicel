@@ -37,11 +37,13 @@ const {PGlite}=require('../node_modules/.cache/reservation-db-test/node_modules/
     `);
     await db.exec('reset role');
     await db.exec(fs.readFileSync('supabase/migrations/202610300002_cell_reservations.sql','utf8'));
+    await db.exec(fs.readFileSync('supabase/migrations/202611160001_cell_editing.sql','utf8'));
+    body.slotId=(await db.query('select slot_id from private.board_slots where x=0 and y=0')).rows[0].slot_id;
     await db.exec('set role service_role');
   });
   after(async()=>{await db?.close();});
   beforeEach(async()=>{
-    await db.exec('reset role; truncate cells cascade; truncate pending_cell_orders; update private.board_slots set cell_id=null,cell_expires_at=null,order_id=null,owner_hash=null,ip_hash=null,hold_until=null; set role service_role');
+    await db.exec('reset role; truncate private.cell_editors; truncate cells cascade; truncate pending_cell_orders; update private.board_slots set cell_id=null,cell_expires_at=null,order_id=null,owner_hash=null,ip_hash=null,hold_until=null; set role service_role');
   });
   const now=Date.now();
   class Clock extends Date { constructor(...args){super(...(args.length?args:[now]));} static now(){return now;} }

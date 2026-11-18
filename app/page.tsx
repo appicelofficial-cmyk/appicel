@@ -15,6 +15,8 @@ import Cropper from "react-easy-crop";
 import { POST_LINK_ERROR, postLinkHref, validatePostLink, validatePostLinks } from "../lib/post-links";
 import { Availability, boardCounts, clampBoardPosition, liveCoordinates, observeBoardViewport, parseAvailability } from "../lib/board";
 import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
+import { cellPresentation } from "../lib/cell-presentation";
+import { startEditorSession } from "../lib/editor-session";
 import { supabase } from "../lib/supabase";
 
 const GRID_SIZE = 32;
@@ -97,6 +99,24 @@ export default function Home() {
   const [selectedCell, setSelectedCell] = useState<any | null>(null);
   const [createCell, setCreateCell] = useState<{ x: number; y: number } | null>(null);
 
+  const [editorState, setEditorState] = useState<{status: string; expires_at?: string}>({status: "waiting"});
+  const [choosingAnotherCell, setChoosingAnotherCell] = useState(false);
+  const editingSlotId = createCell && !choosingAnotherCell ? availability?.slots?.find(s => s.x === createCell.x && s.y === createCell.y)?.slot_id : undefined;
+  useEffect(() => {
+    setEditorState({status:"waiting"});
+    if (!editingSlotId) return;
+    return startEditorSession(editingSlotId, crypto.randomUUID(), {
+      visible: () => document.visibilityState === "visible", now: () => performance.now(),
+      initialize: async () => { const r = await fetch("/api/checkout-owner",{method:"POST"}); if(!r.ok) throw new Error(); },
+      send: async body => { const r = await fetch("/api/edit-cell", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),keepalive:true}); if(!r.ok) throw new Error(); return r.json(); },
+      update: setEditorState,
+      every: tick => {
+        const timer = setInterval(tick, 1000);
+        document.addEventListener("visibilitychange", tick);
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+      },
+    });
+  }, [editingSlotId]);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [linkType, setLinkType] = useState("other");
@@ -1050,6 +1070,7 @@ export default function Home() {
     }
     if (usedCoordinates.has(`${x},${y}`)) { alert("投稿情報を読み込み中です。少し待ってから再確認してください。"); return; }
 
+    setChoosingAnotherCell(false);
     setCreateCell({ x, y });
   }
 
@@ -1127,13 +1148,13 @@ export default function Home() {
         return;
       }
 
+      const ownerResponse = await fetch("/api/checkout-owner", { method: "POST" });
+      if (!ownerResponse.ok || !editingSlotId) { alert("編集の準備を確認できません。再度お試しください。"); return; }
       if (!isFreePlan) {
         if (checkoutDraftRef.current && (checkoutDraftRef.current.x !== createCell.x || checkoutDraftRef.current.y !== createCell.y)) {
           alert("前の決済を確認・キャンセルしてから別のセルを選択してください。");
           await refreshCheckout(); return;
         }
-        const ownerResponse = await fetch("/api/checkout-owner", { method: "POST" });
-        if (!ownerResponse.ok) { alert("決済の準備に失敗しました。再度お試しください。"); return; }
       }
       const requestBody = !isFreePlan && checkoutDraftRef.current ? checkoutDraftRef.current : await (async () => {
         const uploadedImages: any[] = [];
@@ -1189,6 +1210,7 @@ export default function Home() {
         }
 
         const requestBody = {
+          slotId: editingSlotId,
           x: createCell.x,
           y: createCell.y,
           title: finalTitle,
@@ -1230,6 +1252,10 @@ export default function Home() {
 
       if (!response.ok) {
         alert(result.error || "投稿に失敗しました");
+        if (response.status === 409 && (result.code === "editing_conflict" || result.code === "cell_busy")) {
+          checkoutDraftRef.current = null;
+          setChoosingAnotherCell(true);
+        }
         if (response.status === 400) checkoutDraftRef.current = null;
         await refreshCheckout(); fetchCells();
         return;
@@ -1360,9 +1386,13 @@ export default function Home() {
   }
   const counts = availability ? boardCounts(availability, nowTime) : null;
   const activeHolds = availability && counts ? liveCoordinates(availability.holds, counts.dbNow) : [];
+  const activeEditors = availability && counts ? liveCoordinates(availability.editors || [], counts.dbNow) : [];
+  const editingCoordinates = new Set(activeEditors.map(e => e.x + "," + e.y));
+  const ownEditing = editorState.status === "editing" && Date.parse(editorState.expires_at || "") > (counts?.dbNow || nowTime);
   const heldCoordinates = new Set(activeHolds.map(h => `${h.x},${h.y}`));
   const usedCoordinates = new Set(availability && counts ? liveCoordinates(availability.cells, counts.dbNow).map(c => `${c.x},${c.y}`) : []);
   const activeCellsByCoordinate = new Map(cells.filter(c => parseExpiresAt(c.expires_at) > (counts?.dbNow || nowTime)).map(c => [`${c.x},${c.y}`, c]));
+  const selectedPresentation = selectedCell ? cellPresentation(selectedCell, counts?.dbNow || nowTime) : null;
   const visibleRanking = pvRanking.filter((item: any) => isActiveCell(item.cell, counts?.dbNow || nowTime)).slice(0, 20);
   const grid = [];
 
@@ -1372,19 +1402,22 @@ export default function Home() {
       const isHeld = !cellData && heldCoordinates.has(`${x},${y}`);
       const isUsed = usedCoordinates.has(`${x},${y}`);
       const isPremium = Boolean(cellData?.is_premium);
+      const presentation = cellData ? cellPresentation(cellData, counts?.dbNow || nowTime) : null;
+      const editingLabel = !cellData && !isHeld && editingCoordinates.has(x + "," + y) ? (ownEditing && createCell?.x === x && createCell?.y === y ? "編集中" : "ほかのユーザーが編集中") : "";
 
       grid.push(
         <div
           key={`${x}-${y}`}
           data-cell={`${x},${y}`}
-          title={isHeld ? "決済手続き中" : `${x},${y}`}
-          aria-label={isHeld ? `${x},${y} 決済手続き中` : `${x},${y}`}
+          title={isHeld ? "決済手続き中" : editingLabel || `${x},${y}`}
+          aria-label={x + "," + y + " " + (isHeld ? "決済手続き中" : editingLabel)}
           onClick={() => handleCellClick(x, y)}
           className={`
             cursor-pointer
             bg-black
             hover:opacity-80
-            ${isPremium ? "premium-cell" : "border border-white/40 overflow-hidden"}
+            cell-frame ${presentation?.ending ? "cell-ending" : presentation?.fresh ? "cell-new" : ""}
+            ${isPremium ? "premium-cell" : "border overflow-hidden"}
           `}
           style={{
             width: CELL_SIZE,
@@ -1401,7 +1434,7 @@ export default function Home() {
               />
             ) : cellData || isUsed ? (
               <div className="w-full h-full bg-green-500" />
-            ) : isHeld ? <div className="w-full h-full bg-amber-500/70" /> : null}
+            ) : isHeld ? <div className="w-full h-full bg-amber-500/70" /> : editingLabel ? <div className="w-full h-full bg-sky-600" /> : null}
         </div>
       </div>
     );
@@ -1419,6 +1452,7 @@ export default function Home() {
         {availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
           : counts ? `残り${counts.remaining}セル ・ 仮押さえ中${counts.held}セル（全1,024セル）` : "空き状況を取得中…"}
         <span className="ml-3 text-amber-400">■ 決済手続き中</span>
+        <span className="ml-3 text-sky-400">■ 編集中</span>
         </div>
       </div>
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
@@ -1542,7 +1576,8 @@ export default function Home() {
 
             <div className="relative h-5 mb-2">
               <div className="absolute left-0 top-0 text-[11px] text-gray-400">
-                残り {formatRemaining(selectedCell.expires_at)}
+                {selectedPresentation?.fresh && <span className="text-green-400 mr-2">NEW</span>}
+                {selectedPresentation?.ending ? "残り" + selectedPresentation.minutes + "分" : "残り " + formatRemaining(selectedCell.expires_at)}
               </div>
 
               <p className="text-[11px] text-gray-500 text-center">
@@ -1841,7 +1876,8 @@ export default function Home() {
                   </div>
                 )}
 
-      {createCell && (
+      {choosingAnotherCell && <div className="fixed bottom-4 left-4 z-50 bg-zinc-900 border border-sky-400 p-4">入力内容を保持しています。別の空きセルを選んでください。<button className="underline ml-3" onClick={() => setChoosingAnotherCell(false)}>フォームに戻る</button></div>}
+      {createCell && !choosingAnotherCell && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
           <div className="relative bg-zinc-900 p-6 rounded-xl w-[400px] max-w-[90vw] max-h-[90vh] overflow-y-auto border border-gray-700">
             <button
@@ -1877,6 +1913,8 @@ export default function Home() {
             </p>
 
             <h2 className="text-xl mb-4">新規投稿</h2>
+            <p role="status" className="text-sm text-sky-300 mb-2">{heldCoordinates.has(createCell.x + "," + createCell.y) ? "決済手続き中" : ownEditing ? "編集中" : editingCoordinates.has(createCell.x + "," + createCell.y) || editorState.status === "busy" ? "ほかのユーザーが編集中" : editorState.status === "limit" ? "編集優先権の上限（5分）に達しました" : editorState.status === "owner_limit" ? "このブラウザの別のフォームが編集中です" : editorState.status === "error" ? "編集状態を確認できません" : "表示中に15秒経つと編集優先権を確認します"}</p>
+            <button type="button" className="underline text-sm mb-4" disabled={isSavingCell} onClick={() => setChoosingAnotherCell(true)}>入力を保持して別の空きセルを選ぶ</button>
 
             <select
               value={selectedPlanId}
@@ -1904,10 +1942,6 @@ export default function Home() {
               ))}
             </select>
 
-            <p className="text-[11px] text-gray-500 mb-3">
-              現在は「リリース記念：通常1日無料」のみ投稿できます。有料プランはStripe決済実装後に有効化します。
-            </p>
-            
             {selectedPlanId.startsWith("premium_") && (
               <label className="flex items-center gap-2 text-sm text-gray-300 mb-3 cursor-pointer">
                 <input

@@ -1,3 +1,4 @@
+import { checkoutOwner } from "../../../lib/checkout-owner";
 import { maintenanceResponse } from "../../../lib/maintenance";
 import { rpc } from "../../../lib/checkout";
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
@@ -255,17 +256,18 @@ export async function POST(request: Request) {
     const salt = finalDeletePassword ? randomBytes(16).toString("hex") : null;
     const result = await rpc(supabaseAdmin, "save_free_cell", {
       p_payload: {
-        x, y, title: finalTitle, author: finalAuthor, description: finalDescription,
+        slot_id: body.slotId, x, y, title: finalTitle, author: finalAuthor, description: finalDescription,
         link_type: firstLink?.link_type || null, link_url: firstLink?.link_url || null,
         image_url: firstImage.image_url, original_image_url: firstImage.original_image_url,
         has_delete_password: Boolean(finalDeletePassword), plan_id: selectedPlanId,
         is_premium: plan.isPremium, price_yen: plan.priceYen, rental_days: plan.rentalDays,
         viewer_id: finalViewerId, comments_enabled: true, links: finalLinks, images: finalImages,
       },
-      p_ip_hash: ipHash, p_password_hash: salt ? hashPassword(finalDeletePassword, salt) : null, p_salt: salt,
+      p_edit_owner: checkoutOwner(request), p_ip_hash: ipHash, p_password_hash: salt ? hashPassword(finalDeletePassword, salt) : null, p_salt: salt,
     });
     if (result.status === "daily_limit") return NextResponse.json({ error: "無料通常1日セルは1人1日3回までです。" }, { status: 429 });
-    if (result.status === "busy") return NextResponse.json({ error: "このセルは投稿済み、または決済手続き中です。" }, { status: 409 });
+    if (result.status === "editing_conflict") return NextResponse.json({ code: "editing_conflict", error: "ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。" }, { status: 409 });
+    if (result.status === "busy") return NextResponse.json({ code: "cell_busy", error: "このセルは投稿済み、または決済手続き中です。" }, { status: 409 });
     if (result.status !== "created") throw new Error("Save unavailable");
     return NextResponse.json({ ok: true, cellId: result.cell_id });
   } catch {
