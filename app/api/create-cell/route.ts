@@ -111,6 +111,7 @@ export async function POST(request: Request) {
   if (maintenance) return maintenance;
   try {
     const body = await request.json();
+    if (body.videoId != null || body.videos != null) return NextResponse.json({ error: "動画はプレミアム投稿限定です。" }, { status: 400 });
 
     const {
       x,

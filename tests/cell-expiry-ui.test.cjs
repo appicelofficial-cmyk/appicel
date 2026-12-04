@@ -60,6 +60,9 @@ function render(overrides={}) {
     clearInterval:ms=>timers.delete(ms),
     setTimeout:()=>1,clearTimeout:()=>{},
     require:name=>{
+      if(name==='./components/CellVideo')return {default:()=>null};
+      if(name==='../lib/video-policy')return {};
+      if(name==='../lib/video-upload-client')return {};
       if(name==='react')return react;
       if(name==='react/jsx-runtime')return jsx;
       if(name==='../lib/cell-expiry')return expiry;

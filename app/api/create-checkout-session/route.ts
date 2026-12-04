@@ -124,6 +124,9 @@ export async function POST(request: Request) {
       );
     }
 
+    if (body.videos != null || (body.videoId != null && (!plan.isPremium || typeof body.videoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.videoId)))) {
+      return NextResponse.json({ error: "動画はプレミアム限定・アップロード済みの1本だけ添付できます。" }, { status: 400 });
+    }
     const finalTitle = String(title || "").trim().slice(0, 15);
     const finalAuthor = String(author || "").trim().slice(0, 10) || "名無し";
     const finalDescription = String(description || "")
@@ -203,6 +206,7 @@ export async function POST(request: Request) {
 
     const cellPayload = {
       slot_id: body.slotId,
+      video_id: body.videoId || null,
       x,
       y,
       title: finalTitle,
@@ -238,6 +242,8 @@ export async function POST(request: Request) {
       p_origin: process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin,
       p_password_hash: passwordHash, p_salt: passwordSalt,
     });
+    if (reserved.status === "video_preparing") return NextResponse.json({ code: "video_preparing", error: "動画とサムネイルの準備完了後に再試行してください。" }, { status: 409 });
+    if (reserved.status === "video_conflict") return NextResponse.json({ code: "video_conflict", error: "動画を再準備してください。入力内容は保持しています。" }, { status: 409 });
     if (reserved.status === "editing_conflict") return NextResponse.json({ code: "editing_conflict", error: "ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。" }, { status: 409 });
     if (!reserved.order) {
       const message = reserved.status === "owner_limit" ? "決済中のセルがあります。先に再開またはキャンセルしてください。"

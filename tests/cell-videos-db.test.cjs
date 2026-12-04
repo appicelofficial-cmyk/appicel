@@ -1,0 +1,88 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {PGlite}=require('../node_modules/.cache/reservation-db-test/node_modules/@electric-sql/pglite');
+test('video lifecycle: ownership, one order, atomic publication, replay, cancellation and safe garbage collection',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(fs.readFileSync('tests/fixtures/reservation-schema.sql','utf8'));
+  await db.exec(`create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+   create table storage.objects(bucket_id text);alter table storage.objects enable row level security;
+   grant usage on schema storage to anon,authenticated;grant select,insert on storage.objects to anon,authenticated;
+   create policy legacy_broad on storage.objects for all to anon,authenticated using(true) with check(true);
+   insert into storage.objects values('cell-images'),('cell-videos');`);
+  for(const name of ['202610300002_cell_reservations.sql','202611160001_cell_editing.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
+  const call=async(name,args=[]) => (await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args)).rows[0].r;
+  // Warm existing PL/pgSQL cached calls before renaming/wrapping the helpers.
+  const warmSlot=(await call('board_availability')).slots.find(s=>s.x===31&&s.y===31);
+  const warm=(await call('reserve_checkout_cell',[{x:31,y:31,slot_id:warmSlot.slot_id,plan_id:'normal_1d',price_yen:100,rental_days:1,images:[],links:[]},'c'.repeat(64),'d'.repeat(64),'warm-request-123456','https://app.invalid',null,null])).order;
+  const wp=await call('finish_checkout_cell',[warm.id,'cs_warm','pi_warm',warm.cell_payload,100,'jpy',Math.floor(Date.parse(warm.checkout_expires_at)/1000)]);
+  assert.equal(wp.status,'paid');await db.query('delete from public.cells where id::text=$1',[wp.cell_id]);
+  await db.exec(fs.readFileSync('supabase/migrations/202611170001_cell_videos.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/202611170002_video_thumbnails.sql','utf8'));
+  const config=(await db.query("select public,file_size_limit,allowed_mime_types from storage.buckets where id='cell-videos'")).rows[0];
+  assert.equal(config.public,false);assert.equal(Number(config.file_size_limit),20971520);
+  assert.deepEqual(config.allowed_mime_types,['video/mp4','image/jpeg']);
+  const a='a'.repeat(64),b='b'.repeat(64),ip='f'.repeat(64),request='11111111-1111-4111-8111-111111111111';
+  const asset=await call('create_video_upload',[a,request,1000]);
+  assert.equal((await call('create_video_upload',[a,request,1000])).id,asset.id);
+  assert.equal(await call('inspect_video_upload',[asset.id,b]),null);
+  assert.equal(await call('complete_video_upload',[asset.id,b,1]),false);
+  assert.equal(await call('complete_video_upload',[asset.id,a,61]),false);
+  assert.equal(await call('complete_video_upload',[asset.id,a,1]),true);
+  const slots=(await call('board_availability')).slots;
+  const payload=(x=0,video=asset.id)=>({x,y:0,slot_id:slots.find(s=>s.x===x&&s.y===0).slot_id,video_id:video,
+   plan_id:'premium_1d',is_premium:true,price_yen:250,rental_days:1,title:'test video',viewer_id:'viewer',links:[],images:[],link_type:null,link_url:null});
+  const reserve=(p,owner=a,key='video-test-request-123456')=>call('reserve_checkout_cell',[p,owner,ip,key,'https://app.invalid',null,null]);
+  assert.equal((await reserve(payload(),b)).status,'video_conflict');
+  assert.equal((await reserve({...payload(),plan_id:'normal_1d',is_premium:false})).status,'video_conflict');
+  assert.equal((await reserve({...payload(),video_id:request})).status,'video_conflict');
+  const result=await reserve(payload());assert.equal(result.status,'reserved');const order=result.order;
+  assert.equal(await call('play_cell_video',['unknown']),null);
+  const replay=await reserve({...payload(),video_id:request});assert.equal(replay.order.id,order.id);assert.equal(replay.order.cell_payload.video_id,asset.id);
+  assert.equal((await reserve(payload(1),a,'video-second-request-123456')).status,'video_conflict');
+  const finish=()=>call('finish_checkout_cell',[order.id,'cs_video','pi_video',order.cell_payload,250,'jpy',Math.floor(Date.parse(order.checkout_expires_at)/1000)]);
+  const paid=await finish();assert.equal(paid.status,'paid');
+  assert.ok((await call('play_cell_video',[paid.cell_id])).path===asset.path);
+  assert.equal((await finish()).already_processed,true);
+  assert.equal(await call('release_checkout_cell',[order.id,'cs_video']),false);
+  await db.exec("update private.cell_videos set created_at=clock_timestamp()-interval '4 hours'");
+  assert.deepEqual(await call('claim_video_garbage'),[]);
+  await db.query('delete from public.cells where id::text=$1',[paid.cell_id]);
+  assert.equal(await call('play_cell_video',[paid.cell_id]),null);
+  assert.equal((await call('claim_video_garbage'))[0].id,asset.id);
+  assert.equal((await call('claim_video_garbage'))[0].id,asset.id); // remove failure retries
+  assert.equal(await call('ack_video_garbage',[asset.id]),true);
+  assert.deepEqual(await call('claim_video_garbage'),[]);
+  assert.equal((await reserve(payload(2),a,'video-third-request-123456')).status,'video_conflict');
+  const cancelled=await call('create_video_upload',[a,'22222222-2222-4222-8222-222222222222',1000]);
+  await call('complete_video_upload',[cancelled.id,a,60]);const co=(await reserve(payload(3,cancelled.id),a,'video-cancel-request-123456')).order;
+  await call('release_checkout_cell',[co.id,'cs_cancel']);
+  assert.deepEqual(await call('claim_video_garbage'),[]); // signed upload token still alive
+  await db.query("update private.cell_videos set created_at=clock_timestamp()-interval '4 hours' where id=$1",[cancelled.id]);
+  assert.equal((await call('claim_video_garbage'))[0].id,cancelled.id);
+  const orphan=await call('create_video_upload',[b,'33333333-3333-4333-8333-333333333333',1000]);
+  await db.query("update private.cell_videos set created_at=clock_timestamp()-interval '25 hours' where id=$1",[orphan.id]);
+  assert.ok((await call('claim_video_garbage')).some(v=>v.id===orphan.id));
+  assert.equal((await db.query("select public,file_size_limit from storage.buckets where id='cell-videos'")).rows[0].public,false);
+  assert.equal((await db.query("select has_function_privilege('anon','public.create_video_upload(text,uuid,integer)','execute') x")).rows[0].x,false);
+  const expires=await call('create_video_upload',[b,'44444444-4444-4444-8444-444444444444',1000]);
+  await call('complete_video_upload',[expires.id,b,3]);
+  const eo=(await reserve(payload(4,expires.id),b,'expiry-video-request-123456')).order;
+  const ep=await call('finish_checkout_cell',[eo.id,'cs_expiry','pi_expiry',eo.cell_payload,250,'jpy',Math.floor(Date.parse(eo.checkout_expires_at)/1000)]);
+  assert.equal(ep.status,'paid');
+  await db.query("update public.cells set expires_at=(clock_timestamp() at time zone 'UTC')-interval '1 second' where id::text=$1",[ep.cell_id]);
+  await db.query("update private.cell_videos set created_at=clock_timestamp()-interval '4 hours' where id=$1",[expires.id]);
+  assert.equal(await call('play_cell_video',[ep.cell_id]),null);assert.ok((await call('claim_video_garbage')).some(v=>v.id===expires.id));
+  const refund=await call('create_video_upload',[a,'55555555-5555-4555-8555-555555555555',1000]);
+  await call('complete_video_upload',[refund.id,a,3]);const ro=(await reserve(payload(5,refund.id),a,'refund-video-request-123456')).order;
+  assert.equal((await call('finish_checkout_cell',[ro.id,'cs_refund','pi_refund',ro.cell_payload,1,'jpy',Math.floor(Date.parse(ro.checkout_expires_at)/1000)])).status,'refund_required');
+  assert.equal((await db.query('select state from private.cell_videos where id=$1',[refund.id])).rows[0].state,'reserved');
+  await call('record_checkout_refund',[ro.id,'re_video','succeeded']);
+  await db.query("update private.cell_videos set created_at=clock_timestamp()-interval '4 hours' where id=$1",[refund.id]);
+  assert.ok((await call('claim_video_garbage')).some(v=>v.id===refund.id));
+  await db.exec('set role anon');
+  assert.deepEqual((await db.query('select bucket_id from storage.objects')).rows.map(r=>r.bucket_id),['cell-images']);
+  await assert.rejects(db.query("insert into storage.objects values('cell-videos')"));
+  await db.exec('reset role');
+ }finally{await db.close();}
+});

@@ -17,6 +17,9 @@ import { Availability, boardCounts, clampBoardPosition, liveCoordinates, observe
 import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
 import { cellPresentation } from "../lib/cell-presentation";
 import { startEditorSession } from "../lib/editor-session";
+import CellVideo from "./components/CellVideo";
+import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
+import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
 import { supabase } from "../lib/supabase";
 
 const GRID_SIZE = 32;
@@ -117,6 +120,29 @@ export default function Home() {
       },
     });
   }, [editingSlotId]);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoError, setVideoError] = useState("");
+  const [videoProgress, setVideoProgress] = useState("");
+  const [videoChecking, setVideoChecking] = useState(false);
+  const videoDraftRef = useRef<VideoUploadDraft | null>(null);
+  const videoSelectionRef = useRef(0);
+  function clearVideo() {
+    videoSelectionRef.current++;
+    if (videoDraftRef.current) videoDraftRef.current.cancelled = true;
+    setVideoProgress("");
+    setVideoFile(null); setVideoError(""); setVideoChecking(false); videoDraftRef.current = null;
+  }
+  async function selectVideo(file: File | undefined) {
+    if (!file) return;
+    const version = ++videoSelectionRef.current;
+    setVideoChecking(true); setVideoError(""); setVideoProgress("");
+    try {
+      await inspectLocalVideo(file);
+      if (version !== videoSelectionRef.current) return;
+      setVideoFile(file); videoDraftRef.current = { file, requestId: crypto.randomUUID() };
+    } catch (e) { if (version === videoSelectionRef.current) setVideoError(e instanceof Error ? e.message : "動画を確認できません。"); }
+    finally { if (version === videoSelectionRef.current) setVideoChecking(false); }
+  }
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [linkType, setLinkType] = useState("other");
@@ -567,28 +593,25 @@ export default function Home() {
     setSelectedCellImages(data || []);
   }
   
-  function getDetailImages() {
+  function getDetailSlides() {
     if (!selectedCell) return [];
 
-    if (selectedCellImages.length > 0) {
-      return selectedCellImages;
-    }
-
-    if (selectedCell.image_url) {
-      return [
-       {
-          image_url: selectedCell.image_url,
-          original_image_url:
-            selectedCell.original_image_url || selectedCell.image_url,
-        },
-      ];
-    }
-
-    return [];
+    const images = selectedCellImages.length > 0
+      ? selectedCellImages
+      : selectedCell.image_url
+        ? [{
+            image_url: selectedCell.image_url,
+            original_image_url: selectedCell.original_image_url || selectedCell.image_url,
+          }]
+        : [];
+    const slides = images.map((image) => ({ kind: "image" as const, image }));
+    return selectedCell.is_premium && selectedCell.has_video
+      ? [{ kind: "video" as const }, ...slides]
+      : slides;
   }
 
-  function getLoopImages() {
-    const images = getDetailImages();
+  function getLoopSlides() {
+    const images = getDetailSlides();
 
     if (images.length <= 1) {
       return images;
@@ -637,7 +660,7 @@ export default function Home() {
   }
 
   function handleDetailImageWheel(e: React.WheelEvent<HTMLDivElement>) {
-    if (getDetailImages().length === 0) return;
+    if (getDetailSlides().length === 0) return;
 
     e.preventDefault();
 
@@ -697,7 +720,7 @@ export default function Home() {
   }
   
   function showPrevImage() {
-    const images = getDetailImages();
+    const images = getDetailSlides();
 
     if (images.length <= 1) return;
 
@@ -713,7 +736,7 @@ export default function Home() {
   }
 
   function showNextImage() {
-    const images = getDetailImages();
+    const images = getDetailSlides();
 
     if (images.length <= 1) return;
 
@@ -729,7 +752,7 @@ export default function Home() {
   }
 
   function handleSlideTransitionEnd() {
-    const images = getDetailImages();
+    const images = getDetailSlides();
 
     if (images.length <= 1) return;
 
@@ -1111,7 +1134,7 @@ export default function Home() {
   
   async function saveCell() {
     if (!createCell) return;
-    if (savingCellRef.current) return;
+    if (savingCellRef.current || videoChecking) return;
     savingCellRef.current = true;
 
     let keepLoading = false;
@@ -1155,6 +1178,13 @@ export default function Home() {
           alert("前の決済を確認・キャンセルしてから別のセルを選択してください。");
           await refreshCheckout(); return;
         }
+      }
+      let videoId: string | undefined;
+      if (videoFile && selectedPlanId.startsWith("premium_") && !checkoutDraftRef.current) {
+        try {
+          videoDraftRef.current ||= { file: videoFile, requestId: crypto.randomUUID() };
+          videoId = await uploadPostVideo(videoDraftRef.current, selectedPlanId, setVideoProgress);
+        } catch (e) { setVideoProgress(""); setVideoError(e instanceof Error ? e.message : "動画を送信できません。"); return; }
       }
       const requestBody = !isFreePlan && checkoutDraftRef.current ? checkoutDraftRef.current : await (async () => {
         const uploadedImages: any[] = [];
@@ -1210,6 +1240,7 @@ export default function Home() {
         }
 
         const requestBody = {
+          videoId,
           slotId: editingSlotId,
           x: createCell.x,
           y: createCell.y,
@@ -1256,6 +1287,11 @@ export default function Home() {
           checkoutDraftRef.current = null;
           setChoosingAnotherCell(true);
         }
+        if (result.code === "video_conflict") {
+          checkoutDraftRef.current = null;
+          videoDraftRef.current = videoFile ? {file:videoFile,requestId:crypto.randomUUID()} : null;
+          setVideoError(result.error);
+        }
         if (response.status === 400) checkoutDraftRef.current = null;
         await refreshCheckout(); fetchCells();
         return;
@@ -1278,6 +1314,7 @@ export default function Home() {
       }
 
       setCreateCell(null);
+      clearVideo();
       setTitle("");
       setAuthor("");
       setLinkType("other");
@@ -1625,7 +1662,7 @@ export default function Home() {
               </p>
             )}
 
-            {getDetailImages().length > 0 && (
+            {getDetailSlides().length > 0 && (
               <div className="relative mb-6 select-none group">
                 <div
                   ref={detailImageAreaRef}
@@ -1651,7 +1688,7 @@ export default function Home() {
                     onTransitionEnd={handleSlideTransitionEnd}
                     style={{
                       transform:
-                        getDetailImages().length > 1
+                        getDetailSlides().length > 1
                           ? `translateX(calc(${-slidePosition * 100}% + ${imageDragOffset}px))`
                           : `translateX(${imageDragOffset}px)`,
                       transition:
@@ -1660,33 +1697,41 @@ export default function Home() {
                           : "transform 220ms ease",
                     }}
                   >
-                    {getLoopImages().map((image: any, index: number) => (
+                    {getLoopSlides().map((slide, index) => (
                       <div
                         key={index}
-                        className="w-full shrink-0 flex items-center justify-center"
+                        className="relative w-full shrink-0 flex items-center justify-center"
                       >
-                        <img
-                          src={image.original_image_url || image.image_url}
-                          alt={`${selectedCell.title}-${index + 1}`}
-                          draggable={false}
-                          style={{
-                            transform:
-                              getDetailImages().length === 1 || index === slidePosition
-                                ? `translate(${detailImagePan.x}px, ${detailImagePan.y}px) scale(${detailImageZoom})`
-                                : "scale(1)",
-                            transition:
-                              detailImagePanRef.current.isPanning
-                                ? "none"
-                                : "transform 160ms ease",
-                            transformOrigin: "center center",
-                          }}
-                          className="w-full max-h-[60vh] object-contain rounded-lg"
-                        />
+                        {slide.kind === "video" ? (
+                          <div className="relative aspect-square max-h-[60vh] w-full rounded-lg bg-black">
+                            {activeImageIndex === 0 && index === (getDetailSlides().length > 1 ? 1 : 0) && (
+                              <CellVideo key={selectedCell.id} cellId={String(selectedCell.id)} />
+                            )}
+                          </div>
+                        ) : (
+                          <img
+                            src={slide.image.original_image_url || slide.image.image_url}
+                            alt={`${selectedCell.title}-${index + 1}`}
+                            draggable={false}
+                            style={{
+                              transform:
+                                getDetailSlides().length === 1 || index === slidePosition
+                                  ? `translate(${detailImagePan.x}px, ${detailImagePan.y}px) scale(${detailImageZoom})`
+                                  : "scale(1)",
+                              transition:
+                                detailImagePanRef.current.isPanning
+                                  ? "none"
+                                  : "transform 160ms ease",
+                              transformOrigin: "center center",
+                            }}
+                            className="w-full max-h-[60vh] object-contain rounded-lg"
+                          />
+                        )}
                       </div>
                     ))}
                   </div>
 
-                  {getDetailImages().length > 1 && (
+                  {getDetailSlides().length > 1 && (
                     <>
                       <button
                         type="button"
@@ -1697,6 +1742,7 @@ export default function Home() {
                         }}
                         className={`
                           absolute
+                          z-20
                           left-2
                           top-1/2
                           -translate-y-1/2
@@ -1730,6 +1776,7 @@ export default function Home() {
                         }}
                         className={`
                         absolute
+                        z-20
                         right-2
                         top-1/2
                         -translate-y-1/2
@@ -1757,9 +1804,9 @@ export default function Home() {
                 )}
               </div>
 
-              {getDetailImages().length > 1 && (
+              {getDetailSlides().length > 1 && (
                 <div className="flex justify-center gap-2 mt-3">
-                  {getDetailImages().map((_, index) => (
+                  {getDetailSlides().map((_, index) => (
                     <button
                       key={index}
                       type="button"
@@ -1915,6 +1962,7 @@ export default function Home() {
             <button
               onClick={() => {
                 setCreateCell(null);
+                clearVideo();
                 setTitle("");
                 setAuthor("");
                 setLinkType("other");
@@ -1962,6 +2010,7 @@ export default function Home() {
               
                 if (!nextPlanId.startsWith("premium_")) {
                   setCommentsDisabled(false);
+                  clearVideo();
                 }
               }}
               className="w-full p-2 mb-2 bg-zinc-800 text-white rounded"
@@ -1973,6 +2022,32 @@ export default function Home() {
                 </option>
               ))}
             </select>
+
+            {selectedPlanId.startsWith("premium_") && <section className="mb-4 rounded border border-gray-700 p-3" aria-label="動画の添付">
+              <p className="text-sm mb-2">動画（任意）</p>
+              <p className="text-xs text-gray-400 mb-2">{VIDEO_HELP}</p>
+              <label className="block">
+                <input
+                  aria-label="動画を選択・差し替え"
+                  type="file"
+                  accept={VIDEO_ACCEPT}
+                  className="peer sr-only"
+                  disabled={isSavingCell || videoChecking || Boolean(checkoutDraftRef.current)}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    void selectVideo(file);
+                  }}
+                />
+                <span className="block cursor-pointer rounded bg-blue-600 py-2 text-center text-sm font-bold text-white hover:bg-blue-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
+                  {videoFile ? "動画を変更" : "動画を選択"}
+                </span>
+              </label>
+              {videoProgress && <p role="status" className="text-sm text-sky-300">{videoProgress}</p>}
+              {videoChecking && <p role="status">動画情報を確認中…</p>}
+              {videoFile && <p className="text-sm break-all">{videoFile.name}<button type="button" className="underline ml-2" disabled={isSavingCell || Boolean(checkoutDraftRef.current)} onClick={clearVideo}>動画を取り外す</button></p>}
+              {videoError && <p role="alert" className="text-sm text-red-300">{videoError}</p>}
+            </section>}
 
             {selectedPlanId.startsWith("premium_") && (
               <label className="flex items-center gap-2 text-sm text-gray-300 mb-3 cursor-pointer">
@@ -2228,7 +2303,7 @@ export default function Home() {
 
             <button
               onClick={saveCell}
-              disabled={isSavingCell}
+              disabled={isSavingCell || videoChecking}
               className={`
                 bg-white
                 text-black

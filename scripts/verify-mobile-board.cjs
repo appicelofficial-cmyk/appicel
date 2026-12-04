@@ -4,17 +4,18 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 async function main(){
  const {chromium}=require(process.argv[2]);
  const output=path.resolve(process.argv[3]||'review-artifacts/mobile-board');fs.mkdirSync(output,{recursive:true});
- const origin='http://127.0.0.1:3231';
- const server=cp.spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3231'],{stdio:'ignore',windowsHide:true,env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'https://build.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'build-only'}});
+ const origin=process.argv[4]||'http://127.0.0.1:3231';
+ if(!['http://127.0.0.1:3231','https://www.appicel.com','https://appicel.vercel.app'].includes(origin))throw Error('Unsupported verification origin');
+ const server=process.argv[4]?null:cp.spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3231'],{stdio:'ignore',windowsHide:true,env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'https://build.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'build-only'}});
  let browser;
  try{
-  for(let n=0;n<60;n++){if(server.exitCode!==null)throw Error('Local server exited');try{if((await fetch(origin)).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
+  if(server)for(let n=0;n<60;n++){if(server.exitCode!==null)throw Error('Local server exited');try{if((await fetch(origin)).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
    const url=new URL(route.request().url());
-   if(url.hostname==='build.invalid')return route.fulfill({status:200,contentType:'application/json',body:'[]'});
+   if(url.hostname==='build.invalid'||url.hostname.endsWith('.supabase.co'))return route.fulfill({status:200,contentType:'application/json',body:'[]'});
    if(url.origin!==origin)return route.abort();
    if(url.pathname.startsWith('/api/')){
     const body=url.pathname==='/api/board-availability'?{server_now:new Date().toISOString(),cells:[],holds:[],editors:[],slots:[]}:{status:'none'};
@@ -46,8 +47,8 @@ async function main(){
   await page.waitForTimeout(350);
   await page.touchscreen.tap(center.x,center.y);await page.getByText('新規投稿',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);await page.screenshot({path:path.join(output,'mobile-board-form.png')});
-  const result={mobileViewport:'390x844',pinch:true,pinchToOneFingerPan:true,continuousPan:true,dragDoesNotSelect:true,tapSelects:true,pageErrors:errors,before,zoomed,afterPinch,panned};
+  const result={origin,dataRoutes:'intercepted; no production writes',mobileViewport:'390x844',pinch:true,pinchToOneFingerPan:true,continuousPan:true,dragDoesNotSelect:true,tapSelects:true,pageErrors:errors,before,zoomed,afterPinch,panned};
   fs.writeFileSync(path.join(output,'mobile-board.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
- }finally{if(browser)await browser.close();server.kill();}
+ }finally{if(browser)await browser.close();server?.kill();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

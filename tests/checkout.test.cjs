@@ -184,3 +184,11 @@ test('public availability allowlists only coordinates/expiry; DB failure never y
    const h=setup(options);await h.webhook();assert.equal(h.state.logs.length,0);
   }
  });
+
+test('checkout rejects multiple/unuploaded videos and normal plans before reserving or charging',async()=>{
+ for(const override of [{videos:['a','b']},{videoId:['a']},{videoId:'bad'},{videoId:'11111111-1111-4111-8111-111111111111'}]){
+  const h=setup();Object.assign(h.body,override);assert.equal((await h.create()).status,400);assert.equal(h.state.creates.length,0);assert.equal(h.state.rpc.length,0);
+ }
+ const h=setup();Object.assign(h.body,{planId:'premium_1d',videoId:'11111111-1111-4111-8111-111111111111'});assert.equal((await h.create()).status,200);
+ assert.equal(h.state.rpc.find(r=>r.name==='reserve_checkout_cell').args.p_payload.video_id,h.body.videoId);
+});
