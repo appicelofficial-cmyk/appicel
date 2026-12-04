@@ -21,7 +21,7 @@ async function main(){
   const {chromium}=require(path.resolve(driverPath));browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});page=await context.newPage();
   page.on('dialog',d=>d.dismiss());
-  await page.goto(origin);await page.locator('[data-testid="board-viewport"][aria-busy="false"]').waitFor();await page.getByText(/^残り\d+セル/).waitFor();
+  await page.goto(origin);await page.locator('[data-testid="board-viewport"][aria-busy="false"]').waitFor();await page.getByText(/^残り\d+\/1024/).waitFor();
   const availability=await(await context.request.get(origin+'/api/board-availability')).json();
   const taken=new Set([...availability.cells,...availability.holds,...availability.editors].map(s=>s.x+','+s.y));
   const slot=availability.slots.find(s=>!taken.has(s.x+','+s.y));assert.ok(slot);
@@ -66,7 +66,7 @@ async function main(){
   const cellId=saved.data.finalized_cell_id;evidence.cellId=cellId;
   const rows=await admin.from('cell_images').select('id').eq('cell_id',cellId);assert.equal(rows.data.length,1);
   const replay=await forward();assert.equal(replay.status(),200);assert.equal((await replay.json()).alreadyProcessed,true);evidence.replayIdempotent=true;
-  stage='playback';await page.unroute(origin+'/?payment=success**');await page.goto(origin);await page.locator('[data-testid="board-viewport"][aria-busy="false"]').waitFor();await page.getByText(/^残り\d+セル/).waitFor();
+  stage='playback';await page.unroute(origin+'/?payment=success**');await page.goto(origin);await page.locator('[data-testid="board-viewport"][aria-busy="false"]').waitFor();await page.getByText(/^残り\d+\/1024/).waitFor();
   const frame=page.locator(`[data-cell="${slot.x},${slot.y}"]`);assert.equal(await frame.locator('video').count(),0);assert.equal(await frame.locator('img').count(),1);
   let videoCalls=0;page.on('request',r=>{if(r.url().endsWith('/api/cell-video'))videoCalls++;});
   await frame.click();const play=page.getByRole('button',{name:'動画を再生',exact:true});await play.waitFor();assert.equal(videoCalls,0);

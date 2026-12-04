@@ -158,7 +158,7 @@ test('board uses corrected DB time for fresh and ending classes and payment hold
  assert.ok(all.find(n=>n.props['data-cell']==='1,1').props.className.includes('cell-new'));
  assert.equal(all.find(n=>n.props['data-cell']==='2,0').props.title,'決済手続き中');
  assert.equal(all.find(n=>n.props['data-cell']==='3,0').props.title,'ほかのユーザーが編集中');
- assert.ok(JSON.stringify(result.tree).includes('残り1023セル'));
+ assert.ok(JSON.stringify(result.tree).includes('残り1023/1024'));
  const ending=render({cells:[{...fresh,expires_at:new Date(now+3600000).toISOString(),is_premium:true}],selectedCell:{...fresh,expires_at:new Date(now+3600000).toISOString()}});
  assert.ok(nodes(ending.tree).find(n=>n.props['data-cell']==='1,1').props.className.includes('cell-ending'));
  assert.ok(JSON.stringify(ending.tree).includes('残り60分'));

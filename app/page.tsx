@@ -1519,9 +1519,8 @@ export default function Home() {
       <div className="h-10 shrink-0 flex items-center justify-center text-center text-sm" aria-live="polite">
         <div>
         {availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
-          : counts ? `残り${counts.remaining}セル ・ 仮押さえ中${counts.held}セル（全1,024セル）` : "空き状況を取得中…"}
+          : counts ? `残り${counts.remaining}/1024` : "空き状況を取得中…"}
         <span className="ml-3 text-amber-400">■ 決済手続き中</span>
-        <span className="ml-3 text-sky-400">■ 編集中</span>
         </div>
       </div>
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
