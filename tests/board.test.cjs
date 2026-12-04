@@ -50,9 +50,9 @@ test('pointer cancel clears state; touch tap is not suppressed; pinch preserves 
  const {state,actions,event}=controls();actions.handlePointerDown(event(100,100,'pointerdown'));
  actions.endBoardPointer(event(100,100,'pointercancel'));assert.equal(state.dragRef.current.active,false);
  const tap=controls();tap.actions.handlePointerDown(tap.event(100,100,'pointerdown'));
- tap.actions.endBoardPointer(tap.event(100,100,'pointerup'));tap.actions.endBoardTouch();
+ tap.actions.endBoardPointer(tap.event(100,100,'pointerup'));tap.actions.endBoardTouch({type:'touchend',touches:[]});
  assert.equal(tap.state.dragRef.current.suppressClickUntil,0);
  const pinch=controls();pinch.actions.handleTouchStart({touches:[{clientX:0,clientY:0},{clientX:100,clientY:0}]});
  pinch.actions.handleTouchMove({touches:[{clientX:0,clientY:0},{clientX:150,clientY:0}],preventDefault:()=>{}});
- assert.equal(pinch.state.nextScale,3);pinch.actions.endBoardTouch();assert.equal(pinch.state.pinchRef.current.active,false);
+ assert.equal(pinch.state.nextScale,3);pinch.actions.endBoardTouch({type:'touchend',touches:[]});assert.equal(pinch.state.pinchRef.current.active,false);
 });

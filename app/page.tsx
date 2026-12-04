@@ -1323,11 +1323,15 @@ export default function Home() {
   }
 
   function handlePointerDown(e: React.PointerEvent) {
+    // Touch has its own continuous pan/pinch lifecycle below. Do not let the
+    // browser's implicit cell capture compete with the board's mouse capture.
+    if (e.pointerType === "touch") return;
     if (e.button !== 0 || pinchRef.current.active) return;
     dragRef.current = { active: true, pointerId: e.pointerId, isDragging: false,
       suppressClickUntil: 0, startX: e.clientX, startY: e.clientY, lastX: position.x, lastY: position.y };
   }
   function handlePointerMove(e: React.PointerEvent) {
+    if (e.pointerType === "touch") return;
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId || pinchRef.current.active) return;
     const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
@@ -1338,6 +1342,9 @@ export default function Home() {
     if (drag.isDragging) setPosition(clampPosition(drag.lastX + dx, drag.lastY + dy));
   }
   function endBoardPointer(e: React.PointerEvent) {
+    if (e.pointerType === "touch") return;
+    // lostpointercapture bubbles from cells when capture transfers to the board.
+    if (e.type === "lostpointercapture" && e.target !== e.currentTarget) return;
     const drag = dragRef.current;
     if (drag.pointerId !== e.pointerId) return;
     if (drag.isDragging || e.type === "pointercancel") drag.suppressClickUntil = Date.now() + 300;
@@ -1352,9 +1359,16 @@ export default function Home() {
   }
 
   function handleTouchStart(e: React.TouchEvent) {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      dragRef.current = { active: true, pointerId: -1, isDragging: false,
+        suppressClickUntil: dragRef.current.suppressClickUntil,
+        startX: touch.clientX, startY: touch.clientY, lastX: position.x, lastY: position.y };
+    }
     if (e.touches.length === 2) {
       pinchRef.current.active = true;
       dragRef.current.active = false;
+      dragRef.current.isDragging = false;
       dragRef.current.suppressClickUntil = Date.now() + 300;
       pinchRef.current.distance = getTouchDistance(e.touches);
       pinchRef.current.scale = scale;
@@ -1362,9 +1376,17 @@ export default function Home() {
   }
 
   function handleTouchMove(e: React.TouchEvent) {
+    if (e.touches.length === 1 && !pinchRef.current.active) {
+      const drag = dragRef.current;
+      if (!drag.active) return;
+      const dx = e.touches[0].clientX - drag.startX;
+      const dy = e.touches[0].clientY - drag.startY;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) drag.isDragging = true;
+      if (drag.isDragging) setPosition(clampPosition(drag.lastX + dx, drag.lastY + dy));
+    }
     if (e.touches.length === 2) {
-      e.preventDefault();
-
+      // touch-action:none owns this surface; React's touch listeners can be
+      // passive, so preventDefault here cannot reliably control browser scrolling.
       const distance = getTouchDistance(e.touches);
       const nextScale = Math.min(
         Math.max((distance / pinchRef.current.distance) * pinchRef.current.scale, 0.25),
@@ -1378,11 +1400,21 @@ export default function Home() {
     }
   }
 
-  function endBoardTouch() {
+  function endBoardTouch(e: React.TouchEvent) {
     const moved = pinchRef.current.active || dragRef.current.isDragging;
     pinchRef.current.active = false;
     dragRef.current.active = false; dragRef.current.isDragging = false;
     if (moved) dragRef.current.suppressClickUntil = Date.now() + 300;
+    if (e.type !== "touchcancel" && e.touches.length === 1) {
+      // A pinch ending with one finger still down becomes a fresh pan from the
+      // current view. No lift-and-retouch and no jump back to the pre-pinch view.
+      const touch = e.touches[0];
+      dragRef.current.active = true;
+      dragRef.current.startX = touch.clientX;
+      dragRef.current.startY = touch.clientY;
+      dragRef.current.lastX = position.x;
+      dragRef.current.lastY = position.y;
+    }
   }
   const counts = availability ? boardCounts(availability, nowTime) : null;
   const activeHolds = availability && counts ? liveCoordinates(availability.holds, counts.dbNow) : [];
