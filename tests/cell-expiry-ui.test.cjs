@@ -84,6 +84,30 @@ function nodes(tree,out=[]) {
 }
 const texts=tree=>JSON.stringify(nodes(tree).map(node=>node.props.children).filter(v=>typeof v==='string'));
 
+test('one-hand mode reflows the same 1024 coordinates into four columns without intercepting native scrolling',async()=>{
+ const result=render({oneHandMode:true,mobileViewport:true,boardReady:false});
+ const all=nodes(result.tree),grid=all.find(n=>n.props['data-testid']==='board-grid');
+ assert.equal(grid.props.style.gridTemplateColumns,'repeat(4, minmax(0, 1fr))');
+ assert.equal(grid.props.style.transform,'none');assert.equal(grid.props.style.visibility,'visible');
+ const viewport=all.find(n=>n.props['data-testid']==='board-viewport');
+ assert.equal(viewport.props['aria-busy'],false);assert.equal(viewport.props.style.pointerEvents,undefined);
+ assert.equal(viewport.props.style.touchAction,'pan-y pinch-zoom');
+ for(const name of ['onTouchStart','onTouchMove','onTouchEnd','onPointerDown','onPointerMove','onWheel'])assert.equal(viewport.props[name],undefined);
+ const cells=all.filter(n=>n.props['data-cell']);assert.equal(cells.length,1024);
+ assert.equal(new Set(cells.map(n=>n.props['data-cell'])).size,1024);
+ assert.equal(cells[4].props['data-cell'],'4,0');assert.equal(cells[32].props['data-cell'],'0,1');assert.equal(cells[1023].props['data-cell'],'31,31');
+ for(const cell of cells){assert.equal(cell.props.style.aspectRatio,'1 / 1');assert.equal(cell.props.style.width,'100%');}
+ assert.equal(all.find(n=>n.type==='img'&&n.props.src==='active.png').props.loading,'lazy');
+ await cells[4].props.onClick();assert.deepEqual({...result.changes.createCell},{x:4,y:0});
+});
+
+test('desktop retains the normal board even when the saved mobile mode is enabled',()=>{
+ const all=nodes(render({oneHandMode:true,mobileViewport:false}).tree);
+ const grid=all.find(n=>n.props['data-testid']==='board-grid');
+ assert.equal(grid.props.style.gridTemplateColumns,'repeat(32, 24px)');
+ assert.equal(typeof all.find(n=>n.props['data-testid']==='board-viewport').props.onTouchMove,'function');
+});
+
 test('UTC wall timestamps and explicit offsets expire at the same instant',()=>{
   for(const value of ['2026-10-30T12:00:00','2026-10-30T12:00:00Z','2026-10-30T21:00:00+09:00']) {
     assert.equal(expiry.cellExpiryTime(value),now);

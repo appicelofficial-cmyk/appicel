@@ -216,6 +216,12 @@ export default function Home() {
   scaleRef.current = scale;
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [boardReady, setBoardReady] = useState(false);
+  const [oneHandMode, setOneHandMode] = useState(false);
+  const [mobileViewport, setMobileViewport] = useState(false);
+  const oneHandActive = oneHandMode && mobileViewport;
+  const boardFittedRef = useRef(false);
+  const modeScrollRef = useRef({ board: 0, oneHand: 0 });
+  const pendingScrollRef = useRef<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -237,6 +243,35 @@ export default function Home() {
   });
 
   const boardSize = GRID_SIZE * CELL_SIZE + (GRID_SIZE - 1) * GAP_SIZE;
+
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const update = () => setMobileViewport(mobile.matches);
+    update();
+    mobile.addEventListener("change", update);
+    try { setOneHandMode(localStorage.getItem("appicel_one_hand_mode") === "1"); } catch {}
+    return () => mobile.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (pendingScrollRef.current === null) return;
+    const top = pendingScrollRef.current;
+    pendingScrollRef.current = null;
+    const frame = requestAnimationFrame(() => window.scrollTo({ top, behavior: "instant" }));
+    return () => cancelAnimationFrame(frame);
+  }, [oneHandActive]);
+
+  function toggleOneHandMode() {
+    modeScrollRef.current[oneHandActive ? "oneHand" : "board"] = window.scrollY;
+    pendingScrollRef.current = modeScrollRef.current[oneHandActive ? "board" : "oneHand"];
+    dragRef.current.active = false;
+    dragRef.current.isDragging = false;
+    dragRef.current.suppressClickUntil = 0;
+    pinchRef.current.active = false;
+    const next = !oneHandActive;
+    setOneHandMode(next);
+    try { localStorage.setItem("appicel_one_hand_mode", next ? "1" : "0"); } catch {}
+  }
 
   function LinkIcon(type: string) {
     switch (type) {
@@ -324,16 +359,23 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (oneHandActive) return;
     const container = containerRef.current;
     if (!container) return;
     return observeBoardViewport(container, boardSize, view => {
-      scaleRef.current = view.scale;
-      setScale(view.scale);
-      setPosition(view.position);
+      if (!boardFittedRef.current) {
+        scaleRef.current = view.scale;
+        setScale(view.scale);
+        setPosition(view.position);
+        boardFittedRef.current = true;
+      } else {
+        setPosition(p => clampBoardPosition(p.x, p.y, scaleRef.current,
+          container.clientWidth, container.clientHeight, boardSize));
+      }
       setBoardReady(true);
     }, () => setPosition(p => clampBoardPosition(p.x, p.y, scaleRef.current,
       container.clientWidth, container.clientHeight, boardSize)));
-  }, []);
+  }, [oneHandActive]);
 
   useEffect(() => {
     setActiveImageIndex(0);
@@ -1489,8 +1531,9 @@ export default function Home() {
             ${isPremium ? "premium-cell" : "border overflow-hidden"}
           `}
           style={{
-            width: CELL_SIZE,
-            height: CELL_SIZE,
+            width: oneHandActive ? "100%" : CELL_SIZE,
+            height: oneHandActive ? "auto" : CELL_SIZE,
+            aspectRatio: oneHandActive ? "1 / 1" : undefined,
           }}
         >
           <div className={isPremium ? "premium-cell-inner" : "w-full h-full"}>
@@ -1500,6 +1543,8 @@ export default function Home() {
                 alt={cellData.title}
                 className="w-full h-full object-cover"
                 draggable={false}
+                loading={oneHandActive ? "lazy" : undefined}
+                decoding="async"
               />
             ) : cellData || isUsed ? (
               <div className="w-full h-full bg-green-500" />
@@ -1511,7 +1556,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
+    <main data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
       <h1 className="text-4xl font-bold text-center h-[70px] shrink-0 flex items-center justify-center">
         Appicel
       </h1>
@@ -1523,6 +1568,7 @@ export default function Home() {
         <span className="ml-3 text-amber-400">■ 決済手続き中</span>
         </div>
       </div>
+      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">横4列・縦スクロールで閲覧</p>}
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
         <div className="shrink-0 text-center p-2 bg-amber-950 text-sm">
           {checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。"}
@@ -1555,33 +1601,34 @@ export default function Home() {
         <div data-testid="board-reserve" aria-hidden="true" className="hidden xl:block" />
         <div
           ref={containerRef}
+          id="appicel-board"
           data-testid="board-viewport"
-          aria-busy={!boardReady}
-          style={{ pointerEvents: boardReady ? undefined : "none" }}
-          className="h-[68vh] xl:h-full w-full min-w-0 flex items-center justify-center overflow-hidden touch-none"
-          onWheel={handleWheel}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endBoardPointer}
-          onPointerCancel={endBoardPointer}
-          onLostPointerCapture={endBoardPointer}
-          onPointerLeave={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) endBoardPointer(e); }}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={endBoardTouch}
-          onTouchCancel={endBoardTouch}
+          aria-busy={!oneHandActive && !boardReady}
+          style={{ pointerEvents: oneHandActive || boardReady ? undefined : "none", touchAction: oneHandActive ? "pan-y pinch-zoom" : undefined }}
+          className={oneHandActive ? "w-full min-w-0 px-3 pb-4" : "h-[68vh] xl:h-full w-full min-w-0 flex items-center justify-center overflow-hidden touch-none"}
+          onWheel={oneHandActive ? undefined : handleWheel}
+          onPointerDown={oneHandActive ? undefined : handlePointerDown}
+          onPointerMove={oneHandActive ? undefined : handlePointerMove}
+          onPointerUp={oneHandActive ? undefined : endBoardPointer}
+          onPointerCancel={oneHandActive ? undefined : endBoardPointer}
+          onLostPointerCapture={oneHandActive ? undefined : endBoardPointer}
+          onPointerLeave={oneHandActive ? undefined : e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) endBoardPointer(e); }}
+          onTouchStart={oneHandActive ? undefined : handleTouchStart}
+          onTouchMove={oneHandActive ? undefined : handleTouchMove}
+          onTouchEnd={oneHandActive ? undefined : endBoardTouch}
+          onTouchCancel={oneHandActive ? undefined : endBoardTouch}
         >
           <div
             className="grid shrink-0 select-none"
             data-testid="board-grid"
             style={{
-              width: boardSize,
-              height: boardSize,
-              gap: GAP_SIZE,
-              gridTemplateColumns: `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`,
-              transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
+              width: oneHandActive ? "100%" : boardSize,
+              height: oneHandActive ? "auto" : boardSize,
+              gap: oneHandActive ? 8 : GAP_SIZE,
+              gridTemplateColumns: oneHandActive ? "repeat(4, minmax(0, 1fr))" : `repeat(${GRID_SIZE}, ${CELL_SIZE}px)`,
+              transform: oneHandActive ? "none" : `translate(${position.x}px, ${position.y}px) scale(${scale})`,
               transformOrigin: "center center",
-              visibility: boardReady ? "visible" : "hidden",
+              visibility: oneHandActive || boardReady ? "visible" : "hidden",
             }}
           >
             {grid}
@@ -1624,6 +1671,15 @@ export default function Home() {
           )}
         </aside>
       </div>
+
+      <nav aria-label="スマホの閲覧モード" className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
+        <button type="button" aria-pressed={oneHandActive} aria-controls="appicel-board" onClick={toggleOneHandMode}
+          className="min-h-12 flex-1 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm font-bold active:bg-zinc-700">
+          {oneHandActive ? "通常の盤面に戻る" : "片手モード（4列）"}
+        </button>
+        {oneHandActive && <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="min-h-12 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm active:bg-zinc-700">↑ 先頭</button>}
+      </nav>
 
       {selectedCell && isActiveCell(selectedCell, counts?.dbNow || nowTime) && (
         <div data-testid="cell-detail" className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">

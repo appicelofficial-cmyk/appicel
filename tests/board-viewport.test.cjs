@@ -38,11 +38,22 @@ test('unmount/Strict Mode cleanup prevents stale font promises and animation fra
  const h=harness();h.listeners.get('load')();h.stop();h.resolveFonts();await Promise.resolve();assert.equal(h.frames.size,0);assert.equal(h.fits.length,0);
  const pending=harness();pending.document.readyState='complete';pending.listeners.get('load')();pending.resolveFonts();await Promise.resolve();pending.styled();pending.tick();pending.stop();assert.equal(pending.frames.size,0);assert.equal(pending.fits.length,0);
 });
-test('initial fit effect is mount-only, independent of polling data',()=>{
+test('fitting reacts only to view-mode changes, independent of polling data',()=>{
  const source=ts.createSourceFile('page.tsx',fs.readFileSync('app/page.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let fits=0;
  function visit(node){
   if(ts.isCallExpression(node)&&node.expression.getText(source)==='useEffect'&&node.arguments[0].getText(source).includes('observeBoardViewport')){
-   fits++;assert.equal(node.arguments[1].getText(source),'[]');
+   fits++;assert.equal(node.arguments[1].getText(source),'[oneHandActive]');
   }ts.forEachChild(node,visit);
  }visit(source);assert.equal(fits,1);
+});
+
+test('one-hand mode suspends fitting, and returning to the board preserves its zoom and pan',()=>{
+ const source=ts.createSourceFile('page.tsx',fs.readFileSync('app/page.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let effect;
+ function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(source)==='useEffect'&&n.arguments[0].getText(source).includes('observeBoardViewport'))effect=n.arguments[0].getText(source);ts.forEachChild(n,visit);}visit(source);
+ const result={};vm.runInNewContext(ts.transpileModule(`export function setup(ctx:any){const {oneHandActive,containerRef,boardSize,boardFittedRef,scaleRef,setScale,setPosition,setBoardReady,observeBoardViewport,clampBoardPosition}=ctx;return (${effect})();}`,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:result});
+ let fit,started=0,scale=1,position={x:0,y:0};const ctx={oneHandActive:true,containerRef:{current:{clientWidth:390,clientHeight:574}},boardSize:830,boardFittedRef:{current:false},scaleRef:{current:1},setScale:v=>scale=v,setPosition:v=>position=typeof v==='function'?v(position):v,setBoardReady:()=>{},clampBoardPosition:(x,y)=>({x,y}),observeBoardViewport:(_el,_size,onFit)=>{started++;fit=onFit;return()=>{};}};
+ result.setup(ctx);assert.equal(started,0);
+ ctx.oneHandActive=false;result.setup(ctx);fit({scale:0.4,position:{x:0,y:0}});assert.equal(scale,0.4);
+ scale=2;ctx.scaleRef.current=2;position={x:80,y:-90};ctx.oneHandActive=true;result.setup(ctx);assert.equal(started,1);
+ ctx.oneHandActive=false;result.setup(ctx);fit({scale:0.4,position:{x:0,y:0}});assert.equal(scale,2);assert.deepEqual(position,{x:80,y:-90});
 });
