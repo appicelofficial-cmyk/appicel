@@ -95,10 +95,24 @@ test('one-hand mode reflows the same 1024 coordinates into four columns without 
  for(const name of ['onTouchStart','onTouchMove','onTouchEnd','onPointerDown','onPointerMove','onWheel'])assert.equal(viewport.props[name],undefined);
  const cells=all.filter(n=>n.props['data-cell']);assert.equal(cells.length,1024);
  assert.equal(new Set(cells.map(n=>n.props['data-cell'])).size,1024);
- assert.equal(cells[4].props['data-cell'],'4,0');assert.equal(cells[32].props['data-cell'],'0,1');assert.equal(cells[1023].props['data-cell'],'31,31');
+ assert.equal(cells[0].props['data-cell'],'1,1');assert.equal(cells[1023].props['data-cell'],'31,31');
  for(const cell of cells){assert.equal(cell.props.style.aspectRatio,'1 / 1');assert.equal(cell.props.style.width,'100%');}
  assert.equal(all.find(n=>n.type==='img'&&n.props.src==='active.png').props.loading,'lazy');
- await cells[4].props.onClick();assert.deepEqual({...result.changes.createCell},{x:4,y:0});
+ await cells.find(n=>n.props['data-cell']==='4,0').props.onClick();assert.deepEqual({...result.changes.createCell},{x:4,y:0});
+});
+
+test('one-hand mode places new posts before older long-duration posts and leaves empty cells after them',()=>{
+ const posted=[
+  {...active,id:'old-long',x:0,y:0,created_at:'2026-10-29T00:00:00',expires_at:'2026-11-28T00:00:00Z',rental_days:30},
+  {...active,id:'new-short',x:20,y:20,created_at:'2026-10-30T11:59:00Z',expires_at:'2026-10-31T11:59:00Z',rental_days:1},
+  {...active,id:'legacy',x:12,y:12,expires_at:'2026-10-31T11:58:00',rental_days:1},
+  {...expired,id:'expired-new',created_at:'2026-10-30T11:59:59Z'},
+ ];
+ const mobile=nodes(render({oneHandMode:true,mobileViewport:true,cells:posted}).tree).filter(n=>n.props['data-cell']);
+ assert.deepEqual(mobile.slice(0,4).map(n=>n.props['data-cell']),['20,20','12,12','0,0','1,0']);
+ assert.equal(new Set(mobile.map(n=>n.props['data-cell'])).size,1024);
+ const normal=nodes(render({cells:posted}).tree).filter(n=>n.props['data-cell']);
+ assert.deepEqual(normal.slice(0,4).map(n=>n.props['data-cell']),['0,0','1,0','2,0','3,0']);
 });
 
 test('desktop retains the normal board even when the saved mobile mode is enabled',()=>{

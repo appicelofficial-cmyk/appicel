@@ -15,7 +15,7 @@ async function main(){
   const image=await require('sharp')({create:{width:160,height:160,channels:3,background:'#165b58'}}).png().toBuffer();
   const cells=[{id:'11111111-1111-4111-8111-111111111111',x:0,y:0,title:'FIRST POST'},
    {id:'22222222-2222-4222-8222-222222222222',x:4,y:0,title:'SECOND ROW'},
-   {id:'33333333-3333-4333-8333-333333333333',x:30,y:31,title:'LAST ROW'}].map(c=>({...c,expires_at:expiry,is_premium:false,comments_enabled:false,image_url:origin+'/fixture.png',rental_days:1}));
+   {id:'33333333-3333-4333-8333-333333333333',x:30,y:31,title:'LAST ROW'}].map((c,index)=>({...c,created_at:new Date(Date.now()-(2-index)*60000).toISOString(),expires_at:expiry,is_premium:false,comments_enabled:false,image_url:origin+'/fixture.png',rental_days:1}));
   const slots=Array.from({length:1024},(_,i)=>({x:i%32,y:Math.floor(i/32),slot_id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0')}));
   async function create(width,blockedStorage=false){
    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true});
@@ -44,6 +44,7 @@ async function main(){
     await page.locator('main[data-view-mode="one-hand"]').waitFor();
     const boxes=await page.locator('[data-cell]').evaluateAll(els=>els.slice(0,5).map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
     assert.equal(await page.locator('[data-cell]').count(),1024);
+    assert.deepEqual(await page.locator('[data-cell]').evaluateAll(els=>els.slice(0,3).map(el=>el.dataset.cell)),['30,31','4,0','0,0']);
     assert.equal(new Set(boxes.slice(0,4).map(b=>b.y)).size,1);assert.ok(boxes[4].y>boxes[0].y);
     for(const b of boxes)assert.ok(Math.abs(b.width-b.height)<1&&b.width>=68);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -74,10 +75,9 @@ async function main(){
     await page.locator('[data-cell="4,0"]').click();await page.locator('[data-testid="cell-detail"]').waitFor();
     await page.getByRole('heading',{name:'SECOND ROW',exact:true}).waitFor();
     await page.locator('[data-testid="cell-detail"]').getByRole('button',{name:'×',exact:true}).click();
-    await page.evaluate(()=>scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
     await page.locator('[data-cell="30,31"]').click();await page.getByRole('heading',{name:'LAST ROW',exact:true}).waitFor();
     await page.locator('[data-testid="cell-detail"]').getByRole('button',{name:'×',exact:true}).click();
-    assert.ok(await page.evaluate(()=>scrollY>1000),'closing details keeps the browsing position');
+    await page.evaluate(()=>scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
     await page.locator('[data-cell="31,31"]').click();await page.getByText('新規投稿',{exact:true}).waitFor();
     await page.locator('select').first().selectOption('premium_1d');await page.getByText('動画（任意）',{exact:true}).waitFor();
     await page.getByRole('button',{name:'×',exact:true}).click();

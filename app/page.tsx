@@ -15,7 +15,7 @@ import Cropper from "react-easy-crop";
 import { POST_LINK_ERROR, postLinkHref, validatePostLink, validatePostLinks } from "../lib/post-links";
 import { Availability, boardCounts, clampBoardPosition, liveCoordinates, observeBoardViewport, parseAvailability } from "../lib/board";
 import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
-import { cellPresentation } from "../lib/cell-presentation";
+import { cellPostingTime, cellPresentation } from "../lib/cell-presentation";
 import { startEditorSession } from "../lib/editor-session";
 import CellVideo from "./components/CellVideo";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
@@ -1555,6 +1555,15 @@ export default function Home() {
     }
   }
 
+  if (oneHandActive) {
+    const newestFirst = new Map([...activeCellsByCoordinate]
+      .sort(([, a], [, b]) => cellPostingTime(b) - cellPostingTime(a) || (a.y * GRID_SIZE + a.x) - (b.y * GRID_SIZE + b.x))
+      .map(([coordinate], index) => [coordinate, index]));
+    // Reorder the existing cells, retaining their coordinates and click handlers.
+    grid.sort((a, b) => (newestFirst.get(a.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE)
+      - (newestFirst.get(b.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE));
+  }
+
   return (
     <main data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
       <h1 className="text-4xl font-bold text-center h-[70px] shrink-0 flex items-center justify-center">
@@ -1568,7 +1577,7 @@ export default function Home() {
         <span className="ml-3 text-amber-400">■ 決済手続き中</span>
         </div>
       </div>
-      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">横4列・縦スクロールで閲覧</p>}
+      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">新着順・横4列で閲覧</p>}
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
         <div className="shrink-0 text-center p-2 bg-amber-950 text-sm">
           {checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。"}
