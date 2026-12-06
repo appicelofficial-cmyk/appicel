@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { validatePostLink, validatePostLinks } from "./post-links";
+import { isLocale, translateUi } from "./i18n";
 
 export type Admin = SupabaseClient;
 export type Order = Record<string, any>;
@@ -35,12 +36,14 @@ export function cleanOrderLinks(payload: Order) {
 }
 export function checkoutParams(order: Order): Stripe.Checkout.SessionCreateParams {
   const p = order.cell_payload;
+  const locale = isLocale(p.display_locale) ? p.display_locale : "ja";
+  const checkoutLocale = locale === "zh-Hans" ? "zh" : locale === "zh-Hant" ? "zh-TW" : locale;
   return {
-    mode: "payment", locale: "ja", payment_method_types: ["card"],
+    mode: "payment", locale: checkoutLocale, payment_method_types: ["card"],
     expires_at: Math.floor(Date.parse(order.checkout_expires_at) / 1000),
     client_reference_id: String(order.id), metadata: { orderId: String(order.id), planId: p.plan_id },
     line_items: [{ price_data: { currency: "jpy", unit_amount: p.price_yen,
-      product_data: { name: `Appicel ${p.plan_label}` } }, quantity: 1 }],
+      product_data: { name: `Appicel ${translateUi(locale,p.plan_label)}` } }, quantity: 1 }],
     success_url: `${order.checkout_origin}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${order.checkout_origin}/?payment=cancel`,
     after_expiration: { recovery: { enabled: false } },

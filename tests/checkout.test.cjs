@@ -111,6 +111,14 @@ test('Stripe parameters fix expiry, allow only cards, disable recovery, and reus
   assert.equal(params.expires_at,Math.floor(Date.parse(h.order.checkout_expires_at)/1000));
   assert.equal(request.idempotencyKey,'appicel-checkout-order');
 });
+test('checkout language and product label come from the persisted order, including on retry',async()=>{
+ const h=setup();h.order.cell_payload.plan_label='プレミアム1日';h.order.cell_payload.display_locale='fr';h.body.locale='de';
+ assert.equal((await h.create()).status,200);const params=h.state.creates[0].params;
+ assert.equal(params.locale,'fr');assert.equal(params.line_items[0].price_data.product_data.name,'Appicel Premium · 1 jour');
+ h.body.locale='en';assert.equal((await h.create()).status,200);assert.equal(h.state.creates.length,1);
+ h.order.cell_payload.display_locale='zh-Hant';assert.equal(h.load('lib/checkout.ts').checkoutParams(h.order).locale,'zh-TW');
+});
+
 test('lost Stripe response or failed DB attachment recovers original session without another create',async()=>{
   for(const options of [{noSession:true,createLost:true},{attachFails:true}]){
     const h=setup(options);assert.equal((await h.create()).status,503);assert.equal((await h.create()).status,200);

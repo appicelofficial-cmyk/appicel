@@ -24,6 +24,7 @@ const dependencies = ['videoFile','videoChecking','videoDraftRef','uploadPostVid
   'title', 'author', 'description', 'imageFiles', 'imagePreviews', 'croppedAreaPixels',
   'links', 'validatePostLinks', 'getCroppedImage', 'deletePassword', 'getViewerId',
   'commentsDisabled', 'checkoutDraftRef','refreshCheckout','crypto', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
+dependencies.push('t','locale');
 const exportsUI = {};
 vm.runInNewContext(ts.transpileModule(`export function createSubmitter(context: any) {
   const { ${dependencies.join(',')} } = context;
@@ -39,6 +40,7 @@ function setup(planId, imageCount, failAt) {
   const state = { requests: [], messages: [], resets: [], busy: [] };
   const error = '回数が多くなっています。123秒後に再度お試しください。';
   const context = {
+    t:value=>String(value),locale:'ja',
     videoFile:null,videoChecking:false,videoDraftRef:{current:null},uploadPostVideo:async()=>{state.videoUploads=(state.videoUploads||0)+1;return "11111111-1111-4111-8111-111111111111";},setVideoError:e=>state.videoError=e,setVideoProgress:()=>{},clearVideo:()=>{},
     editingSlotId:'11111111-1111-4111-8111-111111111111',setChoosingAnotherCell:v=>state.choosing=v,checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
     setIsSavingCell: value => state.busy.push(value),

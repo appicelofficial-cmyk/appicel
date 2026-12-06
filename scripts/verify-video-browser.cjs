@@ -50,7 +50,7 @@ async function main(){
   assert.equal(playbackCalls,1);assert.ok(mediaRequests>0);
   await page.screenshot({path:path.join(output,'detail-playing.png')});
   await page.locator('[data-testid="cell-detail"]').getByRole('button',{name:'×',exact:true}).click();
-  await page.locator('[data-cell="1,0"]').click();await page.locator('select').first().selectOption('premium_1d');
+  await page.locator('[data-cell="1,0"]').click();await page.locator('select').filter({has:page.locator('option[value="premium_1d"]')}).selectOption('premium_1d');
   const input=page.getByLabel('動画を選択・差し替え');
   await input.setInputFiles({name:'bad.webm',mimeType:'video/webm',buffer:Buffer.from('invalid')});
   await page.getByRole('alert').filter({hasText:'MP4'}).waitFor();

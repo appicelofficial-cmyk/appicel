@@ -79,7 +79,7 @@ async function main(){
     await page.locator('[data-testid="cell-detail"]').getByRole('button',{name:'×',exact:true}).click();
     await page.evaluate(()=>scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
     await page.locator('[data-cell="31,31"]').click();await page.getByText('新規投稿',{exact:true}).waitFor();
-    await page.locator('select').first().selectOption('premium_1d');await page.getByText('動画（任意）',{exact:true}).waitFor();
+    await page.locator('select').filter({has:page.locator('option[value="premium_1d"]')}).selectOption('premium_1d');await page.getByText('動画（任意）',{exact:true}).waitFor();
     await page.getByRole('button',{name:'×',exact:true}).click();
     await page.reload();await page.locator('main[data-view-mode="one-hand"]').waitFor();
     await page.setViewportSize({width:1440,height:900});await page.locator('main[data-view-mode="board"]').waitFor();

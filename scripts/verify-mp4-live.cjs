@@ -26,7 +26,7 @@ async function main(){
   const taken=new Set([...availability.cells,...availability.holds,...availability.editors].map(s=>s.x+','+s.y));
   const slot=availability.slots.find(s=>!taken.has(s.x+','+s.y));assert.ok(slot);
   evidence.coordinate={x:slot.x,y:slot.y};evidence.title='mp4-'+evidence.runId.slice(0,6);
-  stage='open-form';await page.locator(`[data-cell="${slot.x},${slot.y}"]`).click();await page.getByText('新規投稿',{exact:true}).waitFor();await page.locator('select').first().selectOption('premium_1d');
+  stage='open-form';await page.locator(`[data-cell="${slot.x},${slot.y}"]`).click();await page.getByText('新規投稿',{exact:true}).waitFor();await page.locator('select').filter({has:page.locator('option[value="premium_1d"]')}).selectOption('premium_1d');
   await page.getByPlaceholder('タイトル（15文字まで・必須）').fill(evidence.title);
   const png=await require('sharp')({create:{width:160,height:160,channels:3,background:'#315e9e'}}).png().toBuffer();
   await page.locator('input[accept="image/*"]').first().setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});

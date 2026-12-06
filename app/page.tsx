@@ -21,6 +21,7 @@ import CellVideo from "./components/CellVideo";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
 import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
 import { supabase } from "../lib/supabase";
+import { useLanguage, LanguageSelector, TranslationNotice, PublicText } from "../lib/language-client";
 
 const GRID_SIZE = 32;
 const CELL_SIZE = 24;
@@ -87,10 +88,11 @@ const LINK_TYPES = [
   { value: "twitch", label: "Twitch" },
   { value: "line", label: "LINE" },
   { value: "youtube", label: "YouTube" },
-  { value: "other", label: "Other" },
+  { value: "other", label: "その他" },
 ];
 
 export default function Home() {
+  const { locale, t, ready: languageReady } = useLanguage();
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityError, setAvailabilityError] = useState(false);
   const availabilityRequestRef = useRef(0);
@@ -411,12 +413,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!languageReady) return;
     const params = new URLSearchParams(window.location.search);
     const payment = params.get("payment");
     const sessionId = params.get("session_id");
 
     if (payment === "cancel") {
-      alert("決済がキャンセルされました。投稿はまだ完了していません。");
+      alert(t("決済がキャンセルされました。投稿はまだ完了していません。"));
       window.history.replaceState({}, "", window.location.pathname);
       return;
     }
@@ -439,14 +442,14 @@ export default function Home() {
         fetchPvRanking();
 
         if (result.status === "paid") {
-          alert("決済が完了しました。セルを反映しました。");
+          alert(t("決済が完了しました。セルを反映しました。"));
           window.history.replaceState({}, "", window.location.pathname);
           return;
         }
 
         if (result.status === "cell_taken_refunded") {
           alert(
-            "決済中にそのセルが埋まったため、投稿は反映されませんでした。決済は自動返金されています。"
+            t("決済中にそのセルが埋まったため、投稿は反映されませんでした。決済は自動返金されています。")
           );
           window.history.replaceState({}, "", window.location.pathname);
           return;
@@ -454,7 +457,7 @@ export default function Home() {
 
         if (result.status === "refund_failed") {
           alert(
-            "決済中にそのセルが埋まりましたが、自動返金に失敗しました。管理者確認が必要です。"
+            t("決済中にそのセルが埋まりましたが、自動返金に失敗しました。管理者確認が必要です。")
           );
           window.history.replaceState({}, "", window.location.pathname);
           return;
@@ -468,7 +471,7 @@ export default function Home() {
         }
 
         alert(
-          "決済は完了しました。セル反映に少し時間がかかっている可能性があります。ページを更新して確認してください。"
+          t("決済は完了しました。セル反映に少し時間がかかっている可能性があります。ページを更新して確認してください。")
         );
         window.history.replaceState({}, "", window.location.pathname);
       } catch (error) {
@@ -481,7 +484,7 @@ export default function Home() {
           return;
         }
 
-        alert("決済結果の確認に失敗しました。ページを更新して確認してください。");
+        alert(t("決済結果の確認に失敗しました。ページを更新して確認してください。"));
         window.history.replaceState({}, "", window.location.pathname);
       }
     }
@@ -491,7 +494,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [languageReady]);
   
   function clampPosition(nextX: number, nextY: number, nextScale = scale) {
     if (!containerRef.current) return { x: nextX, y: nextY };
@@ -539,11 +542,11 @@ export default function Home() {
       if (action) fetchCells();
       if (action === "resume" && result.status === "open" && result.url) window.location.href = result.url;
       if (action === "cancel" && ["open", "processing", "recovering"].includes(result.status)) {
-        alert("まだ解除できません。Stripeの決済状態を確認してから再度お試しください。");
+        alert(t("まだ解除できません。Stripeの決済状態を確認してから再度お試しください。"));
       }
     } catch (error: any) {
       setCheckoutStatus({ status: "error" });
-      if (action) alert(error.message);
+      if (action) alert(t(error.message));
     }
     finally { checkoutBusyRef.current = false; setCheckoutBusy(false); }
   }
@@ -566,7 +569,7 @@ export default function Home() {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
   
-    return `${days}d ${hours}h ${minutes}m ${String(seconds).padStart(2, "0")}s`;
+    return t("{days}日 {hours}時間 {minutes}分 {seconds}秒", { days, hours, minutes, seconds: String(seconds).padStart(2, "0") });
   }
 
   async function fetchPvRanking() {
@@ -925,17 +928,17 @@ export default function Home() {
     const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
 
     if (selectedPlanId !== "normal_free_1d") {
-    alert("有料プランはStripe決済実装後に利用できます");
+    alert(t("有料プランはStripe決済実装後に利用できます"));
     return;
   }
 
   if (imageFiles.length === 0 || !imagePreviews[0] || !croppedAreaPixels) {
-    alert("画像を選択してください");
+    alert(t("画像を選択してください"));
     return;
   }
 
   if (imageFiles.length > currentPlan.imageMax) {
-    alert(`画像は最大${currentPlan.imageMax}枚までです`);
+    alert(t(`画像は最大${currentPlan.imageMax}枚までです`));
     return;
   }
 
@@ -993,12 +996,12 @@ export default function Home() {
   }
 
   async function adminDeleteCell(cell: any) {
-    const adminKey = window.prompt("管理者パスワードを入力してください");
+    const adminKey = window.prompt(t("管理者パスワードを入力してください"));
 
     if (!adminKey) return;
 
     const ok = window.confirm(
-      `本当に（${cell.x},${cell.y}）のセルを削除しますか？`
+      t(`本当に（${cell.x},${cell.y}）のセルを削除しますか？`)
     );
 
     if (!ok) return;
@@ -1021,26 +1024,26 @@ export default function Home() {
         const fallback = response.status === 429
           ? `認証試行の上限に達しました。${retryAfter > 0 ? `${retryAfter}秒後に` : "時間をおいて"}再度お試しください。`
           : "削除できませんでした。時間をおいてお試しください。";
-        alert(typeof result.error === "string" ? result.error : fallback);
+        alert(t(typeof result.error === "string" ? result.error : fallback));
         return;
       }
       setSelectedCell(null);
       setComments([]);
       fetchCells();
       fetchPvRanking();
-      alert("セルを削除しました");
+      alert(t("セルを削除しました"));
     } catch {
-      alert("削除結果を確認できませんでした。接続を確認し、画面を再読み込みしてください。");
+      alert(t("削除結果を確認できませんでした。接続を確認し、画面を再読み込みしてください。"));
     }
   }
   
   async function userDeleteCell(cell: any) {
-    const inputPassword = window.prompt("削除用パスワードを入力してください");
+    const inputPassword = window.prompt(t("削除用パスワードを入力してください"));
 
     if (!inputPassword) return;
 
     const ok = window.confirm(
-      `本当に（${cell.x},${cell.y}）のセルを削除しますか？`
+      t(`本当に（${cell.x},${cell.y}）のセルを削除しますか？`)
     );
 
     if (!ok) return;
@@ -1059,7 +1062,7 @@ export default function Home() {
     const result = await response.json();
 
     if (!response.ok) {
-      alert(result.error || "削除できませんでした");
+      alert(t(result.error || "削除できませんでした"));
       return;
     }
 
@@ -1068,7 +1071,7 @@ export default function Home() {
     fetchCells();
     fetchPvRanking();
 
-   alert("セルを削除しました");
+   alert(t("セルを削除しました"));
   }
 
   async function openCell(cell: any) {
@@ -1080,15 +1083,15 @@ export default function Home() {
   async function saveComment() {
     if (!isActiveCell(selectedCell) || commentSubmittingRef.current) return;
     if (selectedCell.comments_enabled === false) {
-      alert("このセルはコメント欄がオフです");
+      alert(t("このセルはコメント欄がオフです"));
       return;
     }
     if (!commentBody.trim()) {
-      alert("本文を入力してください");
+      alert(t("本文を入力してください"));
       return;
     }
     if (comments.length >= 100) {
-      alert("コメントは最大100件までです");
+      alert(t("コメントは最大100件までです"));
       return;
     }
     commentSubmittingRef.current = true;
@@ -1104,14 +1107,14 @@ export default function Home() {
       });
       const result = await response.json();
       if (!response.ok) {
-        alert(result.error || "投稿に失敗しました。時間をおいてお試しください。");
+        alert(t(result.error || "投稿に失敗しました。時間をおいてお試しください。"));
         return;
       }
       setCommentAuthor("");
       setCommentBody("");
       await fetchComments(selectedCell.id);
     } catch {
-      alert("通信に失敗しました。接続を確認して再度お試しください。");
+      alert(t("通信に失敗しました。接続を確認して再度お試しください。"));
     } finally {
       commentSubmittingRef.current = false;
       setIsCommentSubmitting(false);
@@ -1124,8 +1127,8 @@ export default function Home() {
 
   async function handleCellClick(x: number, y: number) {
     if (dragRef.current.isDragging || Date.now() < dragRef.current.suppressClickUntil) return;
-    if (!availability || availabilityError) { alert("空き状況を確認できません。再読み込みしてください。"); return; }
-    if (activeHolds.some(h => h.x === x && h.y === y)) { alert("決済手続き中です。"); return; }
+    if (!availability || availabilityError) { alert(t("空き状況を確認できません。再読み込みしてください。")); return; }
+    if (activeHolds.some(h => h.x === x && h.y === y)) { alert(t("決済手続き中です。")); return; }
 
     const existing = getCell(x, y);
 
@@ -1133,7 +1136,7 @@ export default function Home() {
       openCell(existing);
       return;
     }
-    if (usedCoordinates.has(`${x},${y}`)) { alert("投稿情報を読み込み中です。少し待ってから再確認してください。"); return; }
+    if (usedCoordinates.has(`${x},${y}`)) { alert(t("投稿情報を読み込み中です。少し待ってから再確認してください。")); return; }
 
     setChoosingAnotherCell(false);
     setCreateCell({ x, y });
@@ -1193,31 +1196,31 @@ export default function Home() {
         .slice(0, currentPlan.descriptionMax);
 
       if (!finalTitle) {
-        alert("タイトルを入力してください");
+        alert(t("タイトルを入力してください"));
         return;
       }
 
       if (imageFiles.length === 0 || !imagePreviews[0] || !croppedAreaPixels) {
-        alert("画像を選択してください");
+        alert(t("画像を選択してください"));
         return;
       }
 
       if (imageFiles.length > currentPlan.imageMax) {
-        alert(`画像は最大${currentPlan.imageMax}枚までです`);
+        alert(t(`画像は最大${currentPlan.imageMax}枚までです`));
         return;
       }
 
       const checkedLinks = validatePostLinks(links);
       if (!checkedLinks.ok) {
-        alert(checkedLinks.error);
+        alert(t(checkedLinks.error));
         return;
       }
 
       const ownerResponse = await fetch("/api/checkout-owner", { method: "POST" });
-      if (!ownerResponse.ok || !editingSlotId) { alert("編集の準備を確認できません。再度お試しください。"); return; }
+      if (!ownerResponse.ok || !editingSlotId) { alert(t("編集の準備を確認できません。再度お試しください。")); return; }
       if (!isFreePlan) {
         if (checkoutDraftRef.current && (checkoutDraftRef.current.x !== createCell.x || checkoutDraftRef.current.y !== createCell.y)) {
-          alert("前の決済を確認・キャンセルしてから別のセルを選択してください。");
+          alert(t("前の決済を確認・キャンセルしてから別のセルを選択してください。"));
           await refreshCheckout(); return;
         }
       }
@@ -1282,6 +1285,7 @@ export default function Home() {
         }
 
         const requestBody = {
+          locale,
           videoId,
           slotId: editingSlotId,
           x: createCell.x,
@@ -1324,7 +1328,7 @@ export default function Home() {
       const result = await response.json();
 
       if (!response.ok) {
-        alert(result.error || "投稿に失敗しました");
+        alert(t(result.error || "投稿に失敗しました"));
         if (response.status === 409 && (result.code === "editing_conflict" || result.code === "cell_busy")) {
           checkoutDraftRef.current = null;
           setChoosingAnotherCell(true);
@@ -1342,11 +1346,11 @@ export default function Home() {
       if (!isFreePlan) {
         if (result.status) {
           await refreshCheckout(); fetchCells();
-          if (result.status === "paid") { setCreateCell(null); alert("決済が完了し、投稿が反映されました。"); }
+          if (result.status === "paid") { setCreateCell(null); alert(t("決済が完了し、投稿が反映されました。")); }
           return;
         }
         if (!result.url) {
-          alert("決済ページを開けませんでした");
+          alert(t("決済ページを開けませんでした"));
           return;
         }
 
@@ -1381,7 +1385,7 @@ export default function Home() {
       fetchPvRanking();
     } catch (error: any) {
       console.error(error);
-      alert(error.message || "投稿処理に失敗しました");
+      alert(t(error.message || "投稿処理に失敗しました"));
       await refreshCheckout(); fetchCells();
     } finally {
       if (!keepLoading) {
@@ -1520,8 +1524,8 @@ export default function Home() {
         <div
           key={`${x}-${y}`}
           data-cell={`${x},${y}`}
-          title={isHeld ? "決済手続き中" : editingLabel || `${x},${y}`}
-          aria-label={x + "," + y + " " + (isHeld ? "決済手続き中" : editingLabel)}
+          title={t(isHeld ? "決済手続き中" : editingLabel || `${x},${y}`)}
+          aria-label={t(x + "," + y + " " + (isHeld ? "決済手続き中" : editingLabel))}
           onClick={() => handleCellClick(x, y)}
           className={`
             cursor-pointer
@@ -1566,25 +1570,29 @@ export default function Home() {
 
   return (
     <main data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
-      <h1 className="text-4xl font-bold text-center h-[70px] shrink-0 flex items-center justify-center">
+      <header className="relative flex h-[70px] shrink-0 items-center justify-between gap-2 px-3 md:justify-center">
+      <h1 className="text-3xl md:text-4xl font-bold text-center">
         Appicel
       </h1>
+      <div className="md:absolute md:right-4"><LanguageSelector /></div>
+      </header>
+      <TranslationNotice />
       {/* Reuse main's 40px notification slot instead of reserving a second empty row. */}
       <div className="h-10 shrink-0 flex items-center justify-center text-center text-sm" aria-live="polite">
         <div>
-        {availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
-          : counts ? `残り${counts.remaining}/1024` : "空き状況を取得中…"}
-        <span className="ml-3 text-amber-400">■ 決済手続き中</span>
+        {t(availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
+          : counts ? `残り${counts.remaining}/1024` : "空き状況を取得中…")}
+        <span className="ml-3 text-amber-400">{t("■ 決済手続き中")}</span>
         </div>
       </div>
-      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">新着順・横4列で閲覧</p>}
+      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">{t("新着順・横4列で閲覧")}</p>}
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
         <div className="shrink-0 text-center p-2 bg-amber-950 text-sm">
-          {checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。"}
-          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("resume")}>決済を再開・確認</button>
-          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("cancel")}>キャンセルして解除</button>
-          {checkoutStatus.status === "recovering" && <span>通信結果を確認中です。確認できない間は期限まで確保します。</span>}
-          {checkoutStatus.status === "error" && <span>決済状況を取得できません。再確認してください。</span>}
+          {t(checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。")}
+          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("resume")}>{t("決済を再開・確認")}</button>
+          <button disabled={checkoutBusy} className="underline mx-2" onClick={() => refreshCheckout("cancel")}>{t("キャンセルして解除")}</button>
+          {checkoutStatus.status === "recovering" && <span>{t("通信結果を確認中です。確認できない間は期限まで確保します。")}</span>}
+          {checkoutStatus.status === "error" && <span>{t("決済状況を取得できません。再確認してください。")}</span>}
         </div>
       )}
       
@@ -1598,7 +1606,7 @@ export default function Home() {
             }}
             className="px-4 py-2 rounded-full bg-green-500/20 border border-green-400 text-green-300 text-sm font-bold animate-bounce hover:bg-green-500/30"
           >
-            {cellNotice}
+            {t(cellNotice)}
           </button>
       </div>
       )}
@@ -1645,14 +1653,10 @@ export default function Home() {
         </div>
 
         <aside data-testid="board-ranking" className="h-auto xl:h-full min-w-0 border-t xl:border-t-0 xl:border-l border-gray-800 bg-zinc-950 p-3 pb-24 xl:pb-3 overflow-visible xl:overflow-y-auto">
-          <h2 className="text-sm font-bold mb-3 text-center">
-            24時間閲覧ランキング(TOP20)
-          </h2>
+          <h2 className="text-sm font-bold mb-3 text-center">{t("24時間閲覧ランキング(TOP20)")}</h2>
 
           {visibleRanking.length === 0 ? (
-            <p className="text-xs text-gray-500 text-center">
-              まだ閲覧がありません
-            </p>
+            <p className="text-xs text-gray-500 text-center">{t("まだ閲覧がありません")}</p>
           ) : (
             <div className="space-y-2">
               {visibleRanking.map((item: any, index: number) => (
@@ -1667,12 +1671,12 @@ export default function Home() {
                     </span>
 
                     <span className="text-gray-400 text-xs">
-                      ({item.cell.x},{item.cell.y}) / {item.count}PV
+                      ({item.cell.x},{item.cell.y}) / {item.count} {t("閲覧")}
                     </span>
                   </div>
 
                   <div className="truncate mt-1">
-                    {item.cell.title}
+                    <PublicText item={{kind:"cell",id:String(item.cell.id),field:"title"}}>{item.cell.title}</PublicText>
                   </div>
                 </button>
               ))}
@@ -1681,13 +1685,13 @@ export default function Home() {
         </aside>
       </div>
 
-      <nav aria-label="スマホの閲覧モード" className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
+      <nav aria-label={t("スマホの閲覧モード")} className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
         <button type="button" aria-pressed={oneHandActive} aria-controls="appicel-board" onClick={toggleOneHandMode}
           className="min-h-12 flex-1 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm font-bold active:bg-zinc-700">
-          {oneHandActive ? "通常の盤面に戻る" : "片手モード（4列）"}
+          {t(oneHandActive ? "通常の盤面に戻る" : "片手モード（4列）")}
         </button>
         {oneHandActive && <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="min-h-12 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm active:bg-zinc-700">↑ 先頭</button>}
+          className="min-h-12 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm active:bg-zinc-700">{t("↑ 先頭")}</button>}
       </nav>
 
       {selectedCell && isActiveCell(selectedCell, counts?.dbNow || nowTime) && (
@@ -1707,22 +1711,23 @@ export default function Home() {
               ×
             </button>
 
-            <div className="relative h-5 mb-2">
-              <div className="absolute left-0 top-0 text-[11px] text-gray-400">
-                {selectedPresentation?.fresh && <span className="text-green-400 mr-2">NEW</span>}
-                {selectedPresentation?.ending ? "残り" + selectedPresentation.minutes + "分" : "残り " + formatRemaining(selectedCell.expires_at)}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-gray-400">
+              <div>
+                {selectedPresentation?.fresh && <span className="text-green-400 mr-2">{t("新着")}</span>}
+                {t(selectedPresentation?.ending ? "残り" + selectedPresentation.minutes + "分" : "残り " + formatRemaining(selectedCell.expires_at))}
               </div>
 
-              <p className="text-[11px] text-gray-500 text-center">
+              <p className="ml-auto shrink-0 text-gray-500">
                 {selectedCell.x}.{selectedCell.y}
               </p>
             </div>
             
-            <h2 className="text-2xl font-bold mb-2">{selectedCell.title}</h2>
+            <h2 className="text-2xl font-bold mb-2"><PublicText item={{kind:"cell",id:String(selectedCell.id),field:"title"}}>{selectedCell.title}</PublicText></h2>
+            <TranslationNotice />
+            <div className="mb-3 flex justify-end"><LanguageSelector /></div>
 
             {selectedCell.author && (
-              <p className="text-sm text-gray-400 mb-4">
-                投稿者：{selectedCell.author}
+              <p className="text-sm text-gray-400 mb-4">{t("投稿者：")}{selectedCell.author === "名無し" ? t("名無し") : selectedCell.author}
               </p>
             )}
 
@@ -1940,19 +1945,16 @@ export default function Home() {
           )}
 
             <p className="text-gray-300 whitespace-pre-wrap mb-6">
-              {selectedCell.description}
+              <PublicText item={{kind:"cell",id:String(selectedCell.id),field:"description"}}>{selectedCell.description || ""}</PublicText>
             </p>
             
             {selectedCell.comments_enabled === false ? (
               <div className="border-t border-gray-700 pt-4 mt-4">
-              <p className="text-sm text-gray-500 text-center">
-                コメント欄はオフです
-              </p>
+              <p className="text-sm text-gray-500 text-center">{t("コメント欄はオフです")}</p>
             </div>
           ) : (
             <div className="border-t border-gray-700 pt-4 mt-4">
-              <h3 className="text-lg font-bold mb-3">
-                コメント {comments.length}/100
+              <h3 className="text-lg font-bold mb-3">{t("コメント") + " "}{comments.length}/100
               </h3>
 
               <div className="space-y-3 mb-4 max-h-48 overflow-y-auto">
@@ -1962,11 +1964,11 @@ export default function Home() {
                     className="bg-zinc-800 p-3 rounded"
                   >
                     <div className="text-sm text-gray-400 mb-1">
-                      {comment.author || "名無し"}
+                      {comment.author && comment.author !== "名無し" ? comment.author : t("名無し")}
                     </div>
 
                     <div className="text-sm whitespace-pre-wrap">
-                      {comment.body}
+                      <PublicText item={{kind:"comment",id:String(comment.id),field:"body"}}>{comment.body}</PublicText>
                     </div>
                   </div>
                 ))}
@@ -1976,7 +1978,7 @@ export default function Home() {
                 value={commentAuthor}
                 onChange={(e) => setCommentAuthor(e.target.value)}
                 maxLength={10}
-                placeholder="名前（10文字まで・未入力なら名無し）"
+                placeholder={t("名前（10文字まで・未入力なら名無し）")}
                 className="w-full p-2 mb-2 bg-zinc-800 text-white placeholder-gray-400 rounded"
               />
 
@@ -1984,7 +1986,7 @@ export default function Home() {
                 value={commentBody}
                 onChange={(e) => setCommentBody(e.target.value)}
                 maxLength={150}
-                placeholder="コメント本文（150文字まで）"
+                placeholder={t("コメント本文（150文字まで）")}
                 className="w-full p-2 mb-2 bg-zinc-800 text-white placeholder-gray-400 rounded"
               />
 
@@ -1993,7 +1995,7 @@ export default function Home() {
                 disabled={isCommentSubmitting}
                 className="bg-white text-black px-4 py-2 rounded disabled:opacity-50"
               >
-                {isCommentSubmitting ? "投稿中…" : "コメント投稿"}
+                {t(isCommentSubmitting ? "投稿中…" : "コメント投稿")}
               </button>
             </div>
           )}
@@ -2003,23 +2005,19 @@ export default function Home() {
               <button
                 onClick={() => userDeleteCell(selectedCell)}
                 className="text-[11px] text-blue-300/80 hover:text-blue-300"
-              >
-                投稿者削除
-              </button>
+              >{t("投稿者削除")}</button>
             )}
 
             <button
               onClick={() => adminDeleteCell(selectedCell)}
               className="text-[11px] text-blue-500/60 hover:text-blue-400"
-            >
-              管理者削除
-            </button>
+            >{t("管理者削除")}</button>
           </div>
                     </div>
                   </div>
                 )}
 
-      {choosingAnotherCell && <div className="fixed bottom-4 left-4 z-50 bg-zinc-900 border border-sky-400 p-4">入力内容を保持しています。別の空きセルを選んでください。<button className="underline ml-3" onClick={() => setChoosingAnotherCell(false)}>フォームに戻る</button></div>}
+      {choosingAnotherCell && <div className="fixed bottom-4 left-4 z-50 bg-zinc-900 border border-sky-400 p-4">{t("入力内容を保持しています。別の空きセルを選んでください。")}<button className="underline ml-3" onClick={() => setChoosingAnotherCell(false)}>{t("フォームに戻る")}</button></div>}
       {createCell && !choosingAnotherCell && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
           <div className="relative bg-zinc-900 p-6 rounded-xl w-[400px] max-w-[90vw] max-h-[90vh] overflow-y-auto border border-gray-700">
@@ -2056,9 +2054,9 @@ export default function Home() {
               {createCell.x}.{createCell.y}
             </p>
 
-            <h2 className="text-xl mb-4">新規投稿</h2>
-            <p role="status" className="text-sm text-sky-300 mb-2">{heldCoordinates.has(createCell.x + "," + createCell.y) ? "決済手続き中" : ownEditing ? "編集中" : editingCoordinates.has(createCell.x + "," + createCell.y) || editorState.status === "busy" ? "ほかのユーザーが編集中" : editorState.status === "limit" ? "編集優先権の上限（5分）に達しました" : editorState.status === "owner_limit" ? "このブラウザの別のフォームが編集中です" : editorState.status === "error" ? "編集状態を確認できません" : "表示中に15秒経つと編集優先権を確認します"}</p>
-            <button type="button" className="underline text-sm mb-4" disabled={isSavingCell} onClick={() => setChoosingAnotherCell(true)}>入力を保持して別の空きセルを選ぶ</button>
+            <h2 className="text-xl mb-4">{t("新規投稿")}</h2>
+            <p role="status" className="text-sm text-sky-300 mb-2">{t(heldCoordinates.has(createCell.x + "," + createCell.y) ? "決済手続き中" : ownEditing ? "編集中" : editingCoordinates.has(createCell.x + "," + createCell.y) || editorState.status === "busy" ? "ほかのユーザーが編集中" : editorState.status === "limit" ? "編集優先権の上限（5分）に達しました" : editorState.status === "owner_limit" ? "このブラウザの別のフォームが編集中です" : editorState.status === "error" ? "編集状態を確認できません" : "表示中に15秒経つと編集優先権を確認します")}</p>
+            <button type="button" className="underline text-sm mb-4" disabled={isSavingCell} onClick={() => setChoosingAnotherCell(true)}>{t("入力を保持して別の空きセルを選ぶ")}</button>
 
             <select
               value={selectedPlanId}
@@ -2082,17 +2080,17 @@ export default function Home() {
             
               {Object.entries(PLANS).map(([id, plan]) => (
                 <option key={id} value={id}>
-                  {plan.label} / {plan.priceText}
+                  {t(plan.label)} / {t(plan.priceText)}
                 </option>
               ))}
             </select>
 
-            {selectedPlanId.startsWith("premium_") && <section className="mb-4 rounded border border-gray-700 p-3" aria-label="動画の添付">
-              <p className="text-sm mb-2">動画（任意）</p>
-              <p className="text-xs text-gray-400 mb-2">{VIDEO_HELP}</p>
+            {selectedPlanId.startsWith("premium_") && <section className="mb-4 rounded border border-gray-700 p-3" aria-label={t("動画の添付")}>
+              <p className="text-sm mb-2">{t("動画（任意）")}</p>
+              <p className="text-xs text-gray-400 mb-2">{t(VIDEO_HELP)}</p>
               <label className="block">
                 <input
-                  aria-label="動画を選択・差し替え"
+                  aria-label={t("動画を選択・差し替え")}
                   type="file"
                   accept={VIDEO_ACCEPT}
                   className="peer sr-only"
@@ -2104,13 +2102,13 @@ export default function Home() {
                   }}
                 />
                 <span className="block cursor-pointer rounded bg-blue-600 py-2 text-center text-sm font-bold text-white hover:bg-blue-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-white peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
-                  {videoFile ? "動画を変更" : "動画を選択"}
+                  {t(videoFile ? "動画を変更" : "動画を選択")}
                 </span>
               </label>
-              {videoProgress && <p role="status" className="text-sm text-sky-300">{videoProgress}</p>}
-              {videoChecking && <p role="status">動画情報を確認中…</p>}
-              {videoFile && <p className="text-sm break-all">{videoFile.name}<button type="button" className="underline ml-2" disabled={isSavingCell || Boolean(checkoutDraftRef.current)} onClick={clearVideo}>動画を取り外す</button></p>}
-              {videoError && <p role="alert" className="text-sm text-red-300">{videoError}</p>}
+              {videoProgress && <p role="status" className="text-sm text-sky-300">{t(videoProgress)}</p>}
+              {videoChecking && <p role="status">{t("動画情報を確認中…")}</p>}
+              {videoFile && <p className="text-sm break-all">{videoFile.name}<button type="button" className="underline ml-2" disabled={isSavingCell || Boolean(checkoutDraftRef.current)} onClick={clearVideo}>{t("動画を取り外す")}</button></p>}
+              {videoError && <p role="alert" className="text-sm text-red-300">{t(videoError)}</p>}
             </section>}
 
             {selectedPlanId.startsWith("premium_") && (
@@ -2120,16 +2118,14 @@ export default function Home() {
                   checked={commentsDisabled}
                   onChange={(e) => setCommentsDisabled(e.target.checked)}
                   className="w-4 h-4"
-                />
-                コメント欄オフ
-              </label>
+                />{t("コメント欄オフ")}</label>
             )}
             
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={15}
-              placeholder="タイトル（15文字まで・必須）"
+              placeholder={t("タイトル（15文字まで・必須）")}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
 
@@ -2137,13 +2133,13 @@ export default function Home() {
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
               maxLength={10}
-              placeholder="投稿者名（10文字まで・空欄なら名無し）"
+              placeholder={t("投稿者名（10文字まで・空欄なら名無し）")}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
 
             <div className="mb-3">
               <p className="text-sm font-bold mb-2">
-                リンク（最大{PLANS[selectedPlanId as keyof typeof PLANS].linkMax}個）
+                {t("リンク（最大{count}個）",{count:PLANS[selectedPlanId as keyof typeof PLANS].linkMax})}
               </p>
 
               <div className="space-y-2">
@@ -2159,7 +2155,7 @@ export default function Home() {
                       >
                         {LINK_TYPES.map((type) => (
                           <option key={type.value} value={type.value}>
-                            {type.label}
+                        {t(type.label)}
                           </option>
                         ))}
                       </select>
@@ -2168,9 +2164,7 @@ export default function Home() {
                         type="button"
                         onClick={() => removeLinkInput(index)}
                         className="px-3 bg-zinc-700 hover:bg-zinc-600 rounded text-sm"
-                      >
-                        削除
-                      </button>
+                      >{t("削除")}</button>
                     </div>
 
                     <input
@@ -2178,14 +2172,14 @@ export default function Home() {
                       onChange={(e) =>
                         updateLink(index, "link_url", e.target.value)
                       }
-                      placeholder="リンクURL（example.com も入力できます）"
+                      placeholder={t("リンクURL（example.com も入力できます）")}
                       aria-invalid={!validatePostLink(link.link_url).ok}
                       aria-describedby={`post-link-error-${index}`}
                       className="w-full p-2 bg-zinc-700 text-white placeholder-gray-400 rounded"
                     />
                     {!validatePostLink(link.link_url).ok && (
                       <p id={`post-link-error-${index}`} role="alert" className="mt-1 text-sm text-red-400">
-                        {POST_LINK_ERROR}
+                        {t(POST_LINK_ERROR)}
                       </p>
                     )}
                   </div>
@@ -2197,9 +2191,7 @@ export default function Home() {
                   type="button"
                   onClick={addLinkInput}
                   className="mt-2 text-sm text-blue-400 hover:text-blue-300"
-                >
-                  ＋リンクを追加
-                </button>
+                >{t("＋リンクを追加")}</button>
               )}
             </div>
 
@@ -2209,9 +2201,9 @@ export default function Home() {
               maxLength={
                 PLANS[selectedPlanId as keyof typeof PLANS].descriptionMax
               }
-              placeholder={`本文（${
+              placeholder={t(`本文（${
                 PLANS[selectedPlanId as keyof typeof PLANS].descriptionMax
-              }文字まで）`}
+              }文字まで）`)}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
 
@@ -2220,17 +2212,15 @@ export default function Home() {
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               maxLength={50}
-              placeholder="削除用パスワード（任意・4文字以上）"
+              placeholder={t("削除用パスワード（任意・4文字以上）")}
               className="w-full p-2 mb-2 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
 
-            <p className="text-[11px] text-gray-500 mb-3">
-              設定した場合のみ、期限前に自分で削除できます。
-            </p>
+            <p className="text-[11px] text-gray-500 mb-3">{t("設定した場合のみ、期限前に自分で削除できます。")}</p>
 
             <div className="mb-4">
               <p className="text-sm font-bold mb-2">
-                画像（最大{PLANS[selectedPlanId as keyof typeof PLANS].imageMax}枚）
+                {t("画像（最大{count}枚）",{count:PLANS[selectedPlanId as keyof typeof PLANS].imageMax})}
               </p>
 
               <div className="space-y-2">
@@ -2246,8 +2236,8 @@ export default function Home() {
                   >
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <p className="text-sm text-gray-300">
-                        {index + 1}枚目
-                        {index === 0 && "（セル表示用）"}
+                        {t("{count}枚目",{count:index+1})}
+                        {index === 0 && " " + t("（セル表示用）")}
                       </p>
 
                       {imageFiles[index] && (
@@ -2273,15 +2263,13 @@ export default function Home() {
                             }
                           }}
                           className="text-xs text-red-400 hover:text-red-300"
-                        >
-                         削除
-                        </button>
+                        >{t("削除")}</button>
                       )}
                     </div>
 
                     <label className="block cursor-pointer">
                       <div className="bg-blue-600 hover:bg-blue-500 text-white text-center py-2 rounded font-bold text-sm">
-                        {imageFiles[index] ? "画像を変更" : `${index + 1}枚目を選択`}
+                        {t(imageFiles[index] ? "画像を変更" : `${index + 1}枚目を選択`)}
                       </div>
 
                       <input
@@ -2296,7 +2284,7 @@ export default function Home() {
                             PLANS[selectedPlanId as keyof typeof PLANS];
 
                           if (index >= currentPlan.imageMax) {
-                            alert(`画像は最大${currentPlan.imageMax}枚までです`);
+                            alert(t(`画像は最大${currentPlan.imageMax}枚までです`));
                             return;
                           }
 
@@ -2329,8 +2317,7 @@ export default function Home() {
                     </label>
 
                     {imageFiles[index] && (
-                      <p className="text-xs text-gray-400 mt-2 truncate">
-                        選択中：{imageFiles[index].name}
+                      <p className="text-xs text-gray-400 mt-2 truncate">{t("選択中：")}{imageFiles[index].name}
                       </p>
                     )}
                   </div>
@@ -2340,9 +2327,7 @@ export default function Home() {
             
             {imagePreviews[0] && (
               <div className="mb-4">
-                <p className="text-xs text-gray-400 mb-2">
-                  1枚目をセル表示用にトリミングしてください
-                </p>
+                <p className="text-xs text-gray-400 mb-2">{t("1枚目をセル表示用にトリミングしてください")}</p>
 
                 <div className="h-[300px] relative mb-3 bg-black rounded overflow-hidden">
                   <Cropper
@@ -2386,14 +2371,15 @@ export default function Home() {
                 <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
               )}
 
-              {isSavingCell
+              {t(isSavingCell
                 ? selectedPlanId === "normal_free_1d"
                   ? "保存中..."
                   : "決済ページを準備中..."
                 : selectedPlanId === "normal_free_1d"
                   ? "保存"
-                  : "決済へ進む"}
+                  : "決済へ進む")}
             </button>
+            <div className="mt-4 flex justify-end"><LanguageSelector /></div>
           </div>
         </div>
       )}

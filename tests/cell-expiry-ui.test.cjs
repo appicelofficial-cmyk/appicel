@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const jsx = require('react/jsx-runtime');
+const i18n = require('./helpers/load-video-ts.cjs')()('lib/i18n.ts');
 
 const compile = code => ts.transpileModule(code, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
@@ -60,6 +61,7 @@ function render(overrides={}) {
     clearInterval:ms=>timers.delete(ms),
     setTimeout:()=>1,clearTimeout:()=>{},
     require:name=>{
+      if(name==='../lib/language-client')return {useLanguage:()=>({locale:context.locale||'ja',t:(s,v)=>i18n.translateUi(context.locale||'ja',s,v)}),LanguageSelector:()=>null,TranslationNotice:()=>null,PublicText:()=>null};
       if(name==='./components/CellVideo')return {default:()=>null};
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};

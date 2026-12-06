@@ -4,6 +4,7 @@ import { attachSession, checkoutParams, findCheckoutSession, rpc, settleCheckout
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
 import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
+import { isLocale } from "../../../lib/i18n";
 import Stripe from "stripe";
 import { createHash, randomBytes } from "crypto";
 
@@ -205,6 +206,7 @@ export async function POST(request: Request) {
       : true;
 
     const cellPayload = {
+      display_locale: isLocale(body.locale) ? body.locale : "ja",
       slot_id: body.slotId,
       video_id: body.videoId || null,
       x,
