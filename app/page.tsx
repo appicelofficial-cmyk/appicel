@@ -18,6 +18,7 @@ import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
 import { cellPostingTime, cellPresentation } from "../lib/cell-presentation";
 import { startEditorSession } from "../lib/editor-session";
 import CellVideo from "./components/CellVideo";
+import SiteMenu from "./components/SiteMenu";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
 import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
 import { supabase } from "../lib/supabase";
@@ -26,7 +27,6 @@ import { useLanguage, LanguageSelector, TranslationNotice, PublicText } from "..
 const GRID_SIZE = 32;
 const CELL_SIZE = 24;
 const GAP_SIZE = 2;
-const BOARD_SIDE_WIDTH = 256;
 
 const PLANS = {
   normal_free_1d: {
@@ -206,6 +206,7 @@ export default function Home() {
   const commentSubmittingRef = useRef(false);
 
   const [pvRanking, setPvRanking] = useState<any[]>([]);
+  const pvRequestRef = useRef(0);
 
   const [nowTime, setNowTime] = useState(Date.now());
 
@@ -219,6 +220,7 @@ export default function Home() {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [boardReady, setBoardReady] = useState(false);
   const [oneHandMode, setOneHandMode] = useState(false);
+  const [oneHandSort, setOneHandSort] = useState<"newest"|"pv">("newest");
   const [mobileViewport, setMobileViewport] = useState(false);
   const oneHandActive = oneHandMode && mobileViewport;
   const boardFittedRef = useRef(false);
@@ -251,7 +253,10 @@ export default function Home() {
     const update = () => setMobileViewport(mobile.matches);
     update();
     mobile.addEventListener("change", update);
-    try { setOneHandMode(localStorage.getItem("appicel_one_hand_mode") === "1"); } catch {}
+    try {
+      setOneHandMode(localStorage.getItem("appicel_one_hand_mode") === "1");
+      if(localStorage.getItem("appicel_one_hand_sort")==="pv")setOneHandSort("pv");
+    } catch {}
     return () => mobile.removeEventListener("change", update);
   }, []);
 
@@ -273,6 +278,13 @@ export default function Home() {
     const next = !oneHandActive;
     setOneHandMode(next);
     try { localStorage.setItem("appicel_one_hand_mode", next ? "1" : "0"); } catch {}
+  }
+
+  function changeOneHandSort(sort:"newest"|"pv") {
+    setOneHandSort(sort);
+    modeScrollRef.current.oneHand=0;
+    window.scrollTo({top:0,behavior:"instant"});
+    try{localStorage.setItem("appicel_one_hand_sort",sort);}catch{}
   }
 
   function LinkIcon(type: string) {
@@ -573,16 +585,18 @@ export default function Home() {
   }
 
   async function fetchPvRanking() {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    const { data, error } = await supabase
-      .from("cell_views")
-      .select("cell_id, cells(*)")
-      .gte("created_at", since);
-
-    if (error) {
-      console.error(error);
-      return;
+    const sequence=++pvRequestRef.current,end=Date.now();
+    const since = new Date(end - 24 * 60 * 60 * 1000).toISOString();
+    const data:any[]=[];
+    // Read the whole window, including views after PostgREST's first 1,000 rows.
+    for(let offset=0;;offset+=1000){
+      const page=await supabase.from("cell_views").select("cell_id, cells(id,expires_at)")
+        .gte("created_at",since).lte("created_at",new Date(end).toISOString())
+        .order("created_at",{ascending:true}).order("cell_id",{ascending:true}).range(offset,offset+999);
+      if(sequence!==pvRequestRef.current)return;
+      if(page.error||!page.data)return;
+      data.push(...page.data);
+      if(page.data.length<1000)break;
     }
 
     const map: any = {};
@@ -1508,7 +1522,7 @@ export default function Home() {
   const usedCoordinates = new Set(availability && counts ? liveCoordinates(availability.cells, counts.dbNow).map(c => `${c.x},${c.y}`) : []);
   const activeCellsByCoordinate = new Map(cells.filter(c => parseExpiresAt(c.expires_at) > (counts?.dbNow || nowTime)).map(c => [`${c.x},${c.y}`, c]));
   const selectedPresentation = selectedCell ? cellPresentation(selectedCell, counts?.dbNow || nowTime) : null;
-  const visibleRanking = pvRanking.filter((item: any) => isActiveCell(item.cell, counts?.dbNow || nowTime)).slice(0, 20);
+  const pvCounts = new Map(pvRanking.map((item:any)=>[String(item.cell.id),Number(item.count)||0]));
   const grid = [];
 
   for (let y = 0; y < GRID_SIZE; y++) {
@@ -1553,6 +1567,7 @@ export default function Home() {
             ) : cellData || isUsed ? (
               <div className="w-full h-full bg-green-500" />
             ) : isHeld ? <div className="w-full h-full bg-amber-500/70" /> : editingLabel ? <div className="w-full h-full bg-sky-600" /> : null}
+            {oneHandActive&&oneHandSort==="pv"&&cellData&&<span dir="ltr" data-testid="cell-pv" className="pointer-events-none absolute bottom-1 right-1 z-10 rounded bg-black/80 px-1 text-[10px] leading-5 text-white">{pvCounts.get(String(cellData.id))||0} PV</span>}
         </div>
       </div>
     );
@@ -1560,21 +1575,23 @@ export default function Home() {
   }
 
   if (oneHandActive) {
-    const newestFirst = new Map([...activeCellsByCoordinate]
-      .sort(([, a], [, b]) => cellPostingTime(b) - cellPostingTime(a) || (a.y * GRID_SIZE + a.x) - (b.y * GRID_SIZE + b.x))
+    const displayOrder = new Map([...activeCellsByCoordinate]
+      .sort(([, a], [, b]) => (oneHandSort==="pv"?(pvCounts.get(String(b.id))||0)-(pvCounts.get(String(a.id))||0):0)
+        || cellPostingTime(b) - cellPostingTime(a) || (a.y * GRID_SIZE + a.x) - (b.y * GRID_SIZE + b.x))
       .map(([coordinate], index) => [coordinate, index]));
     // Reorder the existing cells, retaining their coordinates and click handlers.
-    grid.sort((a, b) => (newestFirst.get(a.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE)
-      - (newestFirst.get(b.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE));
+    grid.sort((a, b) => (displayOrder.get(a.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE)
+      - (displayOrder.get(b.props["data-cell"]) ?? GRID_SIZE * GRID_SIZE));
   }
 
   return (
-    <main data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
-      <header className="relative flex h-[70px] shrink-0 items-center justify-between gap-2 px-3 md:justify-center">
+    <main data-view-mode={oneHandActive ? "one-hand" : "board"} data-browse-sort={oneHandSort} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
+      <header dir="ltr" className="relative grid h-[70px] shrink-0 grid-cols-[76px_minmax(0,1fr)_76px] items-center px-3 md:px-4">
+      <div className="justify-self-start"><SiteMenu /></div>
       <h1 className="text-3xl md:text-4xl font-bold text-center">
         Appicel
       </h1>
-      <div className="md:absolute md:right-4"><LanguageSelector /></div>
+      <div className="justify-self-end"><LanguageSelector compact /></div>
       </header>
       <TranslationNotice />
       {/* Reuse main's 40px notification slot instead of reserving a second empty row. */}
@@ -1585,7 +1602,12 @@ export default function Home() {
         <span className="ml-3 text-amber-400">{t("■ 決済手続き中")}</span>
         </div>
       </div>
-      {oneHandActive && <p className="text-center text-xs text-gray-400 pb-3">{t("新着順・横4列で閲覧")}</p>}
+      {oneHandActive && <div data-testid="one-hand-sort" className="shrink-0 px-3 pb-3 text-center">
+        <div role="group" aria-label={t("表示順")} className="flex flex-wrap justify-center gap-2">
+          {(["newest","pv"] as const).map(sort=><button key={sort} type="button" aria-pressed={oneHandSort===sort} onClick={()=>changeOneHandSort(sort)} className={`min-h-11 rounded-full border px-5 text-sm ${oneHandSort===sort?"border-white bg-white text-black font-bold":"border-zinc-700 bg-zinc-900 text-zinc-300"}`}>{t(sort==="newest"?"新着順":"PV順")}</button>)}
+        </div>
+        <p className="pt-2 text-xs text-zinc-400">{t(oneHandSort==="pv"?"直近24時間の閲覧数順・横4列":"新着順・横4列で閲覧")}</p>
+      </div>}
       {checkoutStatus && ["open", "recovering", "processing", "error"].includes(checkoutStatus.status) && (
         <div className="shrink-0 text-center p-2 bg-amber-950 text-sm">
           {t(checkoutStatus.status === "error" ? "決済状況を確認できません。" : "決済手続き中のセルがあります。再試行では同じ注文を再開します。")}
@@ -1612,18 +1634,16 @@ export default function Home() {
       )}
 
       <div
-        className="flex flex-col xl:grid xl:grid-cols-[var(--board-side-width)_minmax(0,1fr)_var(--board-side-width)] xl:flex-1 xl:min-h-0 overflow-visible xl:overflow-hidden"
-        style={{ "--board-side-width": `${BOARD_SIDE_WIDTH}px` } as React.CSSProperties}
+        className="flex flex-col xl:flex-1 xl:min-h-0 overflow-visible xl:overflow-hidden"
       >
-        <div data-testid="board-reserve" aria-hidden="true" className="hidden xl:block" />
         <div
           ref={containerRef}
           id="appicel-board"
           dir="ltr"
           data-testid="board-viewport"
           aria-busy={!oneHandActive && !boardReady}
-          style={{ pointerEvents: oneHandActive || boardReady ? undefined : "none", touchAction: oneHandActive ? "pan-y pinch-zoom" : undefined }}
-          className={oneHandActive ? "w-full min-w-0 px-3 pb-4" : "h-[68vh] xl:h-full w-full min-w-0 flex items-center justify-center overflow-hidden touch-none"}
+          style={{ pointerEvents: oneHandActive || boardReady ? undefined : "none", touchAction: oneHandActive ? "pan-y pinch-zoom" : undefined, paddingBottom: oneHandActive ? "calc(6rem + env(safe-area-inset-bottom, 0px))" : undefined }}
+          className={oneHandActive ? "w-full min-w-0 px-3 pb-24" : "h-[68vh] xl:h-full w-full min-w-0 flex items-center justify-center overflow-hidden touch-none"}
           onWheel={oneHandActive ? undefined : handleWheel}
           onPointerDown={oneHandActive ? undefined : handlePointerDown}
           onPointerMove={oneHandActive ? undefined : handlePointerMove}
@@ -1653,37 +1673,6 @@ export default function Home() {
           </div>
         </div>
 
-        <aside data-testid="board-ranking" className="h-auto xl:h-full min-w-0 border-t xl:border-t-0 xl:border-l border-gray-800 bg-zinc-950 p-3 pb-24 xl:pb-3 overflow-visible xl:overflow-y-auto">
-          <h2 className="text-sm font-bold mb-3 text-center">{t("24時間閲覧ランキング(TOP20)")}</h2>
-
-          {visibleRanking.length === 0 ? (
-            <p className="text-xs text-gray-500 text-center">{t("まだ閲覧がありません")}</p>
-          ) : (
-            <div className="space-y-2">
-              {visibleRanking.map((item: any, index: number) => (
-                <button
-                  key={item.cell.id}
-                  onClick={() => openCell(item.cell)}
-                  className="w-full text-start bg-zinc-900 hover:bg-zinc-800 p-2 rounded text-xs"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-green-400 font-bold text-sm">
-                      #{index + 1}
-                    </span>
-
-                    <span className="text-gray-400 text-xs">
-                      ({item.cell.x},{item.cell.y}) / {item.count} {t("閲覧")}
-                    </span>
-                  </div>
-
-                  <div className="truncate mt-1">
-                    <PublicText item={{kind:"cell",id:String(item.cell.id),field:"title"}}>{item.cell.title}</PublicText>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </aside>
       </div>
 
       <nav aria-label={t("スマホの閲覧モード")} className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
