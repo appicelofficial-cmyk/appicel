@@ -1,10 +1,13 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const loader=require('./helpers/load-video-ts.cjs');
-const load=loader(),{LANGUAGES,translateUi,isLocale}=load('lib/i18n.ts'),{catalogRows}=load('lib/i18n-catalog.ts');
-test('all nine languages have every interface entry and preserve numbers and interpolation values',()=>{
- assert.equal(LANGUAGES.length,9);assert.equal(new Set(catalogRows.map(r=>r[0])).size,catalogRows.length);
- for(const row of catalogRows){assert.equal(row.length,9,row[0]);for(const text of row)assert.ok(text.trim(),row[0]);}
+const load=loader(),{LANGUAGES,translateUi,isLocale,localeDirection}=load('lib/i18n.ts'),{catalogRows}=load('lib/i18n-catalog.ts');
+test('all eighteen languages have every interface entry and preserve numbers and interpolation values',()=>{
+ assert.equal(LANGUAGES.length,18);assert.equal(new Set(catalogRows.map(r=>r[0])).size,catalogRows.length);
+ for(const row of catalogRows){assert.equal(row.length,18,row[0]);for(const text of row)assert.ok(text.trim(),row[0]);}
+ for(const {code} of LANGUAGES)assert.equal(localeDirection(code),['ar','fa'].includes(code)?'rtl':'ltr');
+ const placeholders=s=>[...s.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort();
+ for(const row of catalogRows)for(const text of row)assert.deepEqual(placeholders(text),placeholders(row[0]),row[0]);
  for(const {code} of LANGUAGES){assert.ok(isLocale(code));assert.match(translateUi(code,'残り123/1024'),/123\/1024/);assert.match(translateUi(code,'画像（最大{count}枚）',{count:5}),/5/);assert.ok(!translateUi(code,'{count}枚目を選択',{count:2}).includes('{count}'));}
  assert.equal(isLocale('constructor'),false);assert.equal(translateUi('en','プレミアム7日'),'Premium · 7 days');assert.match(translateUi('en','2,500円'),/JPY\s*2,500/);assert.match(translateUi('de','2,500円'),/2\.500\s*JPY/);
  assert.equal(translateUi('ja','元の日本語'),'元の日本語');assert.equal(translateUi('en',false),'');
@@ -50,6 +53,10 @@ test('content translation sends only current published text to the fixed provide
  assert.equal(results[0].text,results[1].text);assert.equal(results[0].source,'公開タイトル');
  assert.equal(h.calls.find(c=>c.name==='claim_content_translations').args.p_limit,100);
  assert.ok(h.calls.filter(c=>c.fields).every(c=>!c.fields.includes('author')&&!c.fields.includes('password')));
+ for(const {code,target} of LANGUAGES){
+  const h=harness();await h.api.translatePublicContent([{kind:'cell',id:h.cell,field:'title'}],code);
+  assert.equal(JSON.parse(h.provider[0].init.body).target_lang,target);
+ }
 });
 test('expired posts, comments disabled by their author, absent credentials and quota never call the provider',async()=>{
  for(const options of [{expired:true},{commentsOff:true},{disabled:true}]){

@@ -37,7 +37,9 @@ export function cleanOrderLinks(payload: Order) {
 export function checkoutParams(order: Order): Stripe.Checkout.SessionCreateParams {
   const p = order.cell_payload;
   const locale = isLocale(p.display_locale) ? p.display_locale : "ja";
-  const checkoutLocale = locale === "zh-Hans" ? "zh" : locale === "zh-Hant" ? "zh-TW" : locale;
+  // Hosted Checkout has no Arabic/Persian locale. Keep the order's language for
+  // the product name, but send a supported locale so payment creation succeeds.
+  const checkoutLocale = locale === "zh-Hans" ? "zh" : locale === "zh-Hant" ? "zh-TW" : locale === "ar" || locale === "fa" ? "en" : locale;
   return {
     mode: "payment", locale: checkoutLocale, payment_method_types: ["card"],
     expires_at: Math.floor(Date.parse(order.checkout_expires_at) / 1000),

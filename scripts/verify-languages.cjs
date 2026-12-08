@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {LANGUAGES,translateUi}=require('../tests/helpers/load-video-ts.cjs')()('lib/i18n.ts');
 async function main(){
- const {chromium}=require(path.resolve(process.argv[2])),output=path.resolve('review-artifacts/languages');fs.mkdirSync(output,{recursive:true});
+ const {chromium}=require(path.resolve(process.argv[2])),output=path.resolve('review-artifacts/languages18');fs.mkdirSync(output,{recursive:true});
  const origin='http://127.0.0.1:3252';
  const server=cp.spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3252'],{windowsHide:true,stdio:'ignore',env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'https://build.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'build-only',NEXT_TELEMETRY_DISABLED:'1'}});
  let browser;
@@ -45,6 +45,12 @@ async function main(){
    for(const {code} of LANGUAGES){
     const t=s=>translateUi(code,s);
     await h.page.locator('header select').selectOption(code);await h.page.locator('html[lang="'+code+'"]').waitFor();
+    const rtl=['ar','fa'].includes(code);
+    await h.page.waitForFunction(dir=>document.documentElement.dir===dir,rtl?'rtl':'ltr');
+    assert.equal(await h.page.locator('[data-testid="board-grid"]').evaluate(e=>getComputedStyle(e).direction),'ltr');
+    const bounds=await h.page.locator('[data-cell]').evaluateAll(els=>els.slice(0,4).map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
+    for(let i=1;i<4;i++){assert.ok(bounds[i].x>bounds[i-1].x);assert.equal(bounds[i].y,bounds[0].y);}
+    assert.ok(await h.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal page overflow in '+code);
     await h.page.getByRole('button',{name:t('通常の盤面に戻る'),exact:true}).waitFor();
     await h.page.locator('[data-cell="0,0"]').click();const detail=h.page.locator('[data-testid="cell-detail"]');await detail.waitFor();
     await detail.getByRole('heading',{name:code+': title',exact:true}).waitFor();
@@ -54,25 +60,29 @@ async function main(){
     const before=h.requests.length;
     await detail.getByRole('button',{name:t('原文を表示'),exact:true}).click();await detail.getByRole('heading',{name:cell.title,exact:true}).waitFor();
     await detail.getByRole('button',{name:t('翻訳を表示'),exact:true}).click();await detail.getByRole('heading',{name:code+': title',exact:true}).waitFor();assert.equal(h.requests.length,before);
-    if(['en','es','fr','de','pt'].includes(code)){
+    if(!['ja','zh-Hans','zh-Hant','ko'].includes(code)){
      const text=await h.page.evaluate(()=>{const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let result='',node;while(node=walk.nextNode())if(!node.parentElement?.closest('option,[translate="no"],script,style'))result+=' '+node.textContent;return result;});
      assert.doesNotMatch(text,/[ぁ-んァ-ン一-龯]/,'untranslated interface text in '+code);
     }
-    if(code==='en'||code==='zh-Hant')await h.page.screenshot({path:path.join(output,'detail-'+code+'.png')});
+    assert.equal(await detail.locator('[data-testid="video-initial-controls"]').getAttribute('dir'),'ltr');
+    if(['en','zh-Hant','ar','fa'].includes(code))await h.page.screenshot({path:path.join(output,'detail-'+code+'.png')});
     await detail.getByRole('button',{name:'×',exact:true}).click();
     await h.page.locator('[data-cell="1,0"]').click();await h.page.getByRole('heading',{name:t('新規投稿'),exact:true}).waitFor();
     await h.page.locator('select').filter({has:h.page.locator('option[value="premium_1d"]')}).selectOption('premium_1d');
     await h.page.getByText(t('動画（任意）'),{exact:true}).waitFor();
     await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).fill('');
+    assert.equal(await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).evaluate(e=>getComputedStyle(e).direction),rtl?'rtl':'ltr');
+    assert.equal(await h.page.getByPlaceholder(t('リンクURL（example.com も入力できます）')).getAttribute('dir'),'ltr');
     const dialog=h.page.waitForEvent('dialog'),click=h.page.getByRole('button',{name:t('決済へ進む'),exact:true}).click();const d=await dialog;assert.equal(d.message(),t('タイトルを入力してください'));await d.dismiss();await click;
-    if(code==='en')await h.page.screenshot({path:path.join(output,'form-en.png')});
+    if(['en','ar','fa'].includes(code))await h.page.screenshot({path:path.join(output,'form-'+code+'.png')});
     await h.page.getByRole('button',{name:'×',exact:true}).click();
-    reports.push({locale:code,interface:true,publicTitle:true,publicBody:true,comments:true,videoControls:true,localizedAlert:true,originalToggle:true});
+    reports.push({locale:code,direction:rtl?'rtl':'ltr',boardDirection:'ltr',interface:true,publicTitle:true,publicBody:true,comments:true,videoControls:true,localizedAlert:true,originalToggle:true});
    }
    await h.page.locator('[data-cell="1,0"]').click();
-   await h.page.getByPlaceholder(translateUi('pt','タイトル（15文字まで・必須）')).fill('保持する下書き');
-   await h.page.getByPlaceholder(translateUi('pt','本文（{count}文字まで）',{count:200})).fill('送信しない下書き本文');
-   await h.page.getByRole('combobox',{name:translateUi('pt','言語'),exact:true}).last().selectOption('de');
+   const lastLocale=LANGUAGES.at(-1).code;
+   await h.page.getByPlaceholder(translateUi(lastLocale,'タイトル（15文字まで・必須）')).fill('保持する下書き');
+   await h.page.getByPlaceholder(translateUi(lastLocale,'本文（{count}文字まで）',{count:200})).fill('送信しない下書き本文');
+   await h.page.getByRole('combobox',{name:translateUi(lastLocale,'言語'),exact:true}).last().selectOption('de');
    assert.equal(await h.page.getByPlaceholder(translateUi('de','タイトル（15文字まで・必須）')).inputValue(),'保持する下書き');
    assert.equal(JSON.stringify(h.requests).includes('下書き'),false);
    await h.page.getByRole('button',{name:'×',exact:true}).click();await h.page.reload();await h.page.locator('html[lang="de"]').waitFor();

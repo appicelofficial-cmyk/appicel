@@ -75,6 +75,7 @@ export default function CellVideo({ cellId }: { cellId: string }) {
         </button>
         <div
           data-testid="video-initial-controls"
+          dir="ltr"
           aria-label={t("動画の操作バー")}
           style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 2, display: "flex", alignItems: "center", gap: 12, padding: "32px 12px 12px", background: "linear-gradient(to top, rgba(0,0,0,.95), rgba(0,0,0,.7) 60%, transparent)" }}
           className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black via-black/85 to-transparent px-3 pb-3 pt-8 text-white"

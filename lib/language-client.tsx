@@ -1,6 +1,6 @@
 "use client";
 import { createContext,useContext,useEffect,useRef,useState,type ReactNode } from "react";
-import { isLocale,LANGUAGES,translateUi,type Locale,type Values } from "./i18n";
+import { isLocale,LANGUAGES,localeDirection,translateUi,type Locale,type Values } from "./i18n";
 import { requestPublicTranslation,type TranslationItem } from "./public-translation-client";
 type LanguageContext = {locale:Locale;ready:boolean;t:(text:unknown,values?:Values)=>string;setLocale:(locale:Locale)=>void;available:boolean|null;original:boolean;setOriginal:(value:boolean)=>void;failed:boolean;reportFailure:()=>void;revision:number;retry:()=>void};
 const Context=createContext<LanguageContext>({locale:"ja",ready:true,t:(s,v)=>translateUi("ja",s,v),setLocale:()=>{},available:null,original:false,setOriginal:()=>{},failed:false,reportFailure:()=>{},revision:0,retry:()=>{}});
@@ -17,7 +17,7 @@ export function LanguageProvider({children}:{children:ReactNode}){
   fetch("/api/translate-content",{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then(r=>setAvailable(r.available===true)).catch(()=>{if(!controller.signal.aborted)setAvailable(false);}).finally(()=>clearTimeout(timer));
   return()=>{clearTimeout(timer);controller.abort();};
  },[]);
- useEffect(()=>{document.documentElement.lang=locale;},[locale]);
+ useEffect(()=>{document.documentElement.lang=locale;document.documentElement.dir=localeDirection(locale);},[locale]);
  function setLocale(value:Locale){if(!isLocale(value))return;localeRef.current=value;updateLocale(value);setOriginal(false);setFailed(false);try{localStorage.setItem("appicel_language",value);}catch{}}
  return <Context.Provider value={{locale,ready,t:translateRef.current,setLocale,available,original,setOriginal,failed,reportFailure:()=>setFailed(true),revision,retry:()=>{setOriginal(false);setFailed(false);setRevision(r=>r+1);}}}>{children}</Context.Provider>;
 }
@@ -50,5 +50,5 @@ export function PublicText({children,item}:{children:string;item:TranslationItem
   // Stable scalar identity prevents request restarts when the parent's clock ticks.
  },[visible,available,original,children,locale,item.id,item.kind,item.field,revision]);
  const text=!original&&translated?.locale===locale&&translated.source===children?translated.text:children;
- return <span ref={ref} translate="no" lang={text!==children?locale:undefined}>{text}</span>;
+ return <span ref={ref} translate="no" dir="auto" lang={text!==children?locale:undefined}>{text}</span>;
 }

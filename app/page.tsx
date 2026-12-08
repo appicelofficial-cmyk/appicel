@@ -1619,6 +1619,7 @@ export default function Home() {
         <div
           ref={containerRef}
           id="appicel-board"
+          dir="ltr"
           data-testid="board-viewport"
           aria-busy={!oneHandActive && !boardReady}
           style={{ pointerEvents: oneHandActive || boardReady ? undefined : "none", touchAction: oneHandActive ? "pan-y pinch-zoom" : undefined }}
@@ -1663,7 +1664,7 @@ export default function Home() {
                 <button
                   key={item.cell.id}
                   onClick={() => openCell(item.cell)}
-                  className="w-full text-left bg-zinc-900 hover:bg-zinc-800 p-2 rounded text-xs"
+                  className="w-full text-start bg-zinc-900 hover:bg-zinc-800 p-2 rounded text-xs"
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-green-400 font-bold text-sm">
@@ -1711,13 +1712,13 @@ export default function Home() {
               ×
             </button>
 
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-gray-400">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pr-10 text-[11px] text-gray-400">
               <div>
                 {selectedPresentation?.fresh && <span className="text-green-400 mr-2">{t("新着")}</span>}
                 {t(selectedPresentation?.ending ? "残り" + selectedPresentation.minutes + "分" : "残り " + formatRemaining(selectedCell.expires_at))}
               </div>
 
-              <p className="ml-auto shrink-0 text-gray-500">
+              <p dir="ltr" className="ms-auto shrink-0 text-gray-500">
                 {selectedCell.x}.{selectedCell.y}
               </p>
             </div>
@@ -2168,6 +2169,7 @@ export default function Home() {
                     </div>
 
                     <input
+                      dir="ltr"
                       value={link.link_url}
                       onChange={(e) =>
                         updateLink(index, "link_url", e.target.value)

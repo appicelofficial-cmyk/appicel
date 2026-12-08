@@ -1,6 +1,7 @@
+import { extraCatalogRows } from "./i18n-extra-catalog";
 // App-authored interface text. Public posts are translated separately, never saved over originals.
 // Columns: English, simplified Chinese, traditional Chinese, Korean, Spanish, French, German, Portuguese.
-export const catalogRows = `
+const baseRows = `
 言語|Language|语言|語言|언어|Idioma|Langue|Sprache|Idioma
 その他|Other|其他|其他|기타|Otro|Autre|Andere|Outro
 新着|NEW|最新|最新|최신|NUEVO|NOUVEAU|NEU|NOVO
@@ -132,3 +133,9 @@ MP4（H.264・AACまたは音声なし）、20MB以下・60秒以内・1本。�
 ページが見つかりません。|Page not found.|找不到页面。|找不到頁面。|페이지를 찾을 수 없습니다.|Página no encontrada.|Page introuvable.|Seite nicht gefunden.|Página não encontrada.
 盤面に戻る|Back to the board|返回看板|返回看板|보드로 돌아가기|Volver al tablero|Retour au tableau|Zurück zum Spielfeld|Voltar ao painel
 `.trim().split("\n").map(line => line.split("|"));
+const extras = new Map(extraCatalogRows.map(row=>[row[0],row.slice(1)]));
+export const catalogRows = baseRows.map(row=>{
+ const extra=extras.get(row[0]);
+ if(!extra||extra.length!==9)throw new Error(`Missing interface translations: ${row[0]}`);
+ return [...row,...extra];
+});

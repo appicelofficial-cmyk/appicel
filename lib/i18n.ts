@@ -4,8 +4,13 @@ export const LANGUAGES = [
  {code:"zh-Hans",label:"简体中文",target:"ZH-HANS"}, {code:"zh-Hant",label:"繁體中文",target:"ZH-HANT"},
  {code:"ko",label:"한국어",target:"KO"}, {code:"es",label:"Español",target:"ES"},
  {code:"fr",label:"Français",target:"FR"}, {code:"de",label:"Deutsch",target:"DE"}, {code:"pt",label:"Português",target:"PT-BR"},
+ {code:"id",label:"Bahasa Indonesia",target:"ID"}, {code:"ru",label:"Русский",target:"RU"},
+ {code:"vi",label:"Tiếng Việt",target:"VI"}, {code:"th",label:"ไทย",target:"TH"},
+ {code:"it",label:"Italiano",target:"IT"}, {code:"ar",label:"العربية",target:"AR"},
+ {code:"el",label:"Ελληνικά",target:"EL"}, {code:"pl",label:"Polski",target:"PL"}, {code:"fa",label:"فارسی",target:"FA"},
 ] as const;
 export type Locale = typeof LANGUAGES[number]["code"];
+export function localeDirection(locale:Locale):"rtl"|"ltr" { return locale==="ar"||locale==="fa"?"rtl":"ltr"; }
 export function isLocale(value: unknown): value is Locale { return LANGUAGES.some(l=>l.code===value); }
 export type Values = Record<string,string|number>;
 const rows = new Map(catalogRows.map(row=>[row[0],row]));

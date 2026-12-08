@@ -117,6 +117,13 @@ test('checkout language and product label come from the persisted order, includi
  assert.equal(params.locale,'fr');assert.equal(params.line_items[0].price_data.product_data.name,'Appicel Premium · 1 jour');
  h.body.locale='en';assert.equal((await h.create()).status,200);assert.equal(h.state.creates.length,1);
  h.order.cell_payload.display_locale='zh-Hant';assert.equal(h.load('lib/checkout.ts').checkoutParams(h.order).locale,'zh-TW');
+ for(const code of ['id','ru','vi','th','it','ar','el','pl','fa']){
+  h.order.cell_payload.display_locale=code;
+  const localized=h.load('lib/checkout.ts').checkoutParams(h.order);
+  assert.equal(localized.locale,['ar','fa'].includes(code)?'en':code);
+  assert.equal(localized.line_items[0].price_data.currency,'jpy');assert.equal(localized.line_items[0].price_data.unit_amount,100);
+  assert.doesNotMatch(localized.line_items[0].price_data.product_data.name,/プレミアム/);
+ }
 });
 
 test('lost Stripe response or failed DB attachment recovers original session without another create',async()=>{
