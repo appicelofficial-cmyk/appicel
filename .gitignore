@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-lan/
 /out/
 /.local-board-preview/
 /.local-reservation-concurrency/
