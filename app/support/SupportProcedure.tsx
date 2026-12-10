@@ -3,7 +3,7 @@ export default function SupportProcedure(){
  return <details data-testid="support-procedure" className="my-5 rounded-xl border border-zinc-700 bg-zinc-950 print:hidden">
   <summary className="cursor-pointer rounded-xl px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">問い合わせ・返金対応の手順</summary>
   <div className="space-y-6 border-t border-zinc-800 p-5">
-   <p className={paragraph}>照合中でも開閉できます。入力や検索結果は保持されます。この画面は確認専用です。返金を実行する前に、対象の決済と過去の返金を確認してください。</p>
+   <p className={paragraph}>照合中でも開閉できます。入力や検索結果は保持されます。決済・掲載の照合は確認用で、問い合わせの対応状況は別に保存できます。返金を実行する前に、対象の決済と過去の返金を確認してください。</p>
    <ol className="list-decimal space-y-5 ps-5 marker:text-zinc-400">
     <li><h2 className={heading}>問い合わせの情報を確認</h2><p className={paragraph}>決済時のメールアドレス（分かる場合）、決済日時、支払金額、投稿タイトル、表示されなかったおおよその日時を確認します。領収書やスクリーンショットは任意です。カード番号・CVC・パスワードは受け取りません。</p></li>
     <li><h2 className={heading}>管理画面で対象を探す</h2><p className={paragraph}>「メールアドレスで探す」で決済日とメールを入力し、「照合する」を押します。決済日は前後1日も検索します。タイトル・金額を確認して「詳しく確認」を開きます。「決済ID・注文番号で探す」ではStripeの決済ID（pi_…）、セッションID（cs_…）、Appicel注文番号を使えます。</p></li>
@@ -23,6 +23,7 @@ export default function SupportProcedure(){
     ].map(([s,a])=><tr key={s} className="border-t border-zinc-800"><td className="p-2 align-top text-zinc-300">{s}</td><td className="p-2 align-top text-zinc-300">{a}</td></tr>)}
    </tbody></table></div>
    <section className="rounded-lg border border-blue-900 bg-blue-950/30 p-4"><h2 className={heading}>Google Payなど・メールが不明な場合</h2><p className={paragraph}>メールの手入力がなくても、Stripeの決済とAppicel注文番号の紐付けは残ります。Stripeにメールが記録されていればそのメールで検索できます。記録がない、またはメールが分からない場合は、決済ID・セッションID・注文番号で検索してください。</p><p className={paragraph}>番号も不明なら、Stripeの支払い一覧で日時・金額から候補を探し、投稿タイトルや領収書などを照合します。Stripeの決済詳細にあるpi_…、またはCheckout Sessionのcs_…を管理画面に入力してください。ウォレット側の取引番号がそのまま使えるとは限りません。日時・金額の一致だけで顧客本人と断定しないでください。</p><p className="mt-3 text-sm"><a href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener noreferrer" className="underline">Stripeの支払い一覧を開く</a></p></section>
+   <section className="rounded-lg border border-zinc-700 p-4"><h2 className={heading}>大量の問い合わせを管理する</h2><p className={paragraph}>「障害・対象注文」で障害の期間と範囲を登録し、影響候補の注文を開きます。未登録の注文を選択して運営の調査案件をまとめて作成できます。顧客からメールが来たら、同じ注文の案件を開き、受付の種類・件名・受付日時・連絡先を追記して保存してください。</p><p className={paragraph}>「問い合わせ管理」で未対応・調査中・顧客確認待ち・返金確認待ち・対応完了に絞れます。個別メモと変更履歴を残し、複数案件には共通メモを追記して状態を一括変更できます。「対応完了」は手動の対応状態です。Stripeの返金成功は個別の決済照合で確認してください。問い合わせメールの自動取り込み・送信や、一括返金は行いません。</p></section>
    <p className="text-xs leading-6 text-zinc-500">参考：<a href="https://docs.stripe.com/refunds" target="_blank" rel="noopener noreferrer" className="underline">Stripeの返金手順</a> ／ <a href="https://docs.stripe.com/api/checkout/sessions/object" target="_blank" rel="noopener noreferrer" className="underline">Stripeのセッションと照合用ID</a></p>
   </div>
  </details>;

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import SupportProcedure from "./SupportProcedure";
+import SupportDesk,{type RequestSeed} from "./SupportDesk";
 
 const reasons:Record<string,string>={site_http:"サイトへの接続異常",site_dom:"盤面の表示処理の異常",board_api:"空き状況の取得異常",cell_missing:"対象投稿が盤面にありません",image_http:"画像への接続異常",image_type:"画像応答の形式異常",video_api:"動画URLの取得異常",video_http:"動画への接続異常",video_thumbnail:"動画サムネイルの取得異常",timeout:"接続タイムアウト",observer_error:"監視側の確認失敗",probe_budget:"今回の確認範囲外",manifest_unavailable:"監視対象の取得失敗",healthy:"確認時点では正常",no_evidence:"監視記録なし"};
 const states:Record<string,string>={pending:"決済・掲載確定待ち",paid:"掲載確定",cancelled:"取消し",refund_required:"自動返金が必要",refund_failed:"自動返金の再確認が必要",cell_taken_refunded:"自動返金の受付記録あり",succeeded:"成功",failed:"失敗",canceled:"取消し",requires_action:"追加対応が必要",unpaid:"未払い",no_payment_required:"支払い不要"};
@@ -19,10 +20,11 @@ export default function SupportConsole(){
  const [authenticated,setAuthenticated]=useState<boolean|null>(null),[password,setPassword]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [mode,setMode]=useState("email"),[email,setEmail]=useState(""),[date,setDate]=useState(()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10)),[amount,setAmount]=useState(""),[identifier,setIdentifier]=useState("");
  const [results,setResults]=useState<any[]|null>(null),[truncated,setTruncated]=useState(false),[selected,setSelected]=useState<any>(null);
+ const [workspace,setWorkspace]=useState<"lookup"|"incidents"|"requests">("lookup"),[requestSeed,setRequestSeed]=useState<RequestSeed|null>(null),[deskDirty,setDeskDirty]=useState(false);
  useEffect(()=>{let live=true;api("session",undefined,"GET").then(r=>{if(live){setAuthenticated(r.authenticated);if(!r.configured)setError("管理者用パスワードの設定が必要です。");}}).catch(e=>{if(live){setAuthenticated(false);setError(e.message);}});return()=>{live=false;};},[]);
- useEffect(()=>{if(!authenticated)return;let live=true;const check=()=>{api("session",undefined,"GET").then(r=>{if(live&&!r.authenticated){setAuthenticated(false);setSelected(null);setResults(null);}}).catch(()=>{});};const timer=setInterval(check,60000);window.addEventListener("focus",check);return()=>{live=false;clearInterval(timer);window.removeEventListener("focus",check);};},[authenticated]);
+ useEffect(()=>{if(!authenticated)return;let live=true;const check=()=>{api("session",undefined,"GET").then(r=>{if(live&&!r.authenticated){setAuthenticated(false);setSelected(null);setResults(null);setRequestSeed(null);setWorkspace("lookup");setDeskDirty(false);}}).catch(()=>{});};const timer=setInterval(check,60000);window.addEventListener("focus",check);return()=>{live=false;clearInterval(timer);window.removeEventListener("focus",check);};},[authenticated]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{await api("session",{password});setPassword("");setAuthenticated(true);}catch(e:any){setError(e.message);}finally{setBusy(false);}}
- async function logout(){try{await api("session",undefined,"DELETE");}finally{setAuthenticated(false);setSelected(null);setResults(null);setEmail("");setIdentifier("");setPassword("");}}
+ async function logout(){try{await api("session",undefined,"DELETE");}finally{setAuthenticated(false);setSelected(null);setResults(null);setEmail("");setIdentifier("");setPassword("");setRequestSeed(null);setWorkspace("lookup");setDeskDirty(false);}}
  async function search(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setSelected(null);setResults(null);try{const r=await api("search",mode==="email"?{email,date,amount}:{identifier});setResults(r.matches);setTruncated(r.truncated);}catch(e:any){setError(e.message);}finally{setBusy(false);}}
  async function openCase(id:string){setBusy(true);setError("");setSelected(null);try{setSelected(await api("case",{sessionId:id}));}catch(e:any){setError(e.message);}finally{setBusy(false);}}
  const input="min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-white",button="min-h-11 rounded-lg border border-zinc-600 px-4 py-2 disabled:opacity-50";
@@ -30,10 +32,13 @@ export default function SupportConsole(){
  return <main lang="ja" dir="ltr" className="min-h-screen bg-black px-4 pb-12 text-white">
   <div className="mx-auto max-w-5xl">
    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 py-5"><a href="/" className="text-2xl font-bold">Appicel</a><h1 className="text-lg font-semibold">問い合わせ照合</h1>{authenticated&&<button onClick={logout} className={button}>ログアウト</button>}</header>
-   <p className="my-5 text-sm leading-7 text-zinc-400">管理者専用・確認のみ。返金や投稿の変更はこの画面から実行されません。日時は日本時間で表示します。{authenticated&&<a href="/support/setup" className="ms-3 underline">監視の初期設定</a>}</p>
+   <p className="my-5 text-sm leading-7 text-zinc-400">管理者専用。問い合わせの対応状況を保存できます。返金や投稿の変更はこの画面から実行されません。日時は日本時間で表示します。{authenticated&&<a href="/support/setup" className="ms-3 underline">監視の初期設定</a>}</p>
    {authenticated&&<SupportProcedure/>}
    {error&&<p role="alert" className="my-4 rounded-lg border border-red-900 bg-red-950/40 p-4 text-sm">{error}</p>}
    {authenticated===null?<p>ログイン状態を確認中…</p>:!authenticated?<form onSubmit={login} className="max-w-md space-y-4 rounded-xl border border-zinc-800 p-5"><label className="block space-y-2"><span>管理者パスワード</span><input aria-label="管理者パスワード" autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} className={input}/></label><p className="text-xs leading-6 text-zinc-400">照合専用パスワードが未設定の場合は、既存の管理者削除用パスワードを使用します。</p><button disabled={busy} className={button}>{busy?"確認中…":"ログイン"}</button></form>:<>
+    <nav aria-label="管理メニュー" className="my-5 flex flex-wrap gap-2">{([["lookup","決済・掲載照合"],["incidents","障害・対象注文"],["requests","問い合わせ管理"]] as const).map(([v,l])=><button key={v} aria-pressed={workspace===v} className={`${button} ${workspace===v?"bg-white text-black":""}`} onClick={()=>setWorkspace(v)}>{l}</button>)}</nav>
+    <SupportDesk panel={workspace==="lookup"?null:workspace} seed={requestSeed} onDirty={setDeskDirty} onExpired={()=>{setAuthenticated(false);setSelected(null);setResults(null);setRequestSeed(null);setWorkspace("lookup");setDeskDirty(false);}} onInspect={id=>{setWorkspace("lookup");void openCase(id);}}/>
+    <div hidden={workspace!=="lookup"}>
     <form onSubmit={search} className="space-y-4 rounded-xl border border-zinc-800 p-5">
      <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setMode("email")} aria-pressed={mode==="email"} className={`${button} ${mode==="email"?"bg-white text-black":""}`}>メールアドレスで探す</button><button type="button" onClick={()=>setMode("id")} aria-pressed={mode==="id"} className={`${button} ${mode==="id"?"bg-white text-black":""}`}>決済ID・注文番号で探す</button></div>
      {mode==="email"?<div className="grid gap-4 md:grid-cols-3"><label className="space-y-2"><span className="block text-sm">決済時のメールアドレス</span><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} className={input}/></label><label className="space-y-2"><span className="block text-sm">決済した日（前後1日も検索）</span><input type="date" required value={date} onChange={e=>setDate(e.target.value)} className={input}/></label><label className="space-y-2"><span className="block text-sm">支払金額・円（任意）</span><input type="number" min="0" step="1" value={amount} onChange={e=>setAmount(e.target.value)} className={input}/></label></div>:<label className="block space-y-2"><span>Stripeの決済ID・セッションID、またはAppicel注文番号</span><input required value={identifier} onChange={e=>setIdentifier(e.target.value.trim())} className={input} placeholder="pi_… / cs_… / 注文番号"/></label>}
@@ -44,6 +49,7 @@ export default function SupportConsole(){
     {selected&&<section className="mt-8 space-y-6" aria-label="照合結果">
      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">照合結果</h2><div className="flex gap-2"><a href={selected.dashboardUrl} target="_blank" rel="noopener noreferrer" className={button}>Stripeで決済を開く</a><button className={button} onClick={()=>window.print()}>印刷・PDF保存</button></div></div>
      {!selected.payment.livemode&&<p className="rounded-lg bg-blue-950 p-3 text-sm">Stripeテスト決済です。実際の入出金ではありません。</p>}
+     <button className={button} onClick={()=>{if(deskDirty&&!confirm("保存していない案件の入力を破棄して、この注文の問い合わせを作成しますか？"))return;setRequestSeed({order_id:selected.payment.orderId,contact_email:selected.payment.email||"",nonce:crypto.randomUUID()});setWorkspace("requests");}}>この注文の問い合わせを登録</button>
      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <Field label="決済時のメール">{selected.payment.email||"記録なし"}</Field><Field label="元の決済金額／Stripeの支払状態">{money(selected.payment.amount,selected.payment.currency)} ／ {paymentStates[selected.payment.paymentStatus]||selected.payment.paymentStatus}</Field>
       <Field label="Appicelの注文状態">{states[selected.order.current?.status||h?.status]||selected.order.current?.status||h?.status||"記録なし"}</Field>
@@ -65,6 +71,7 @@ export default function SupportConsole(){
      <section><h3 className="mb-3 font-semibold">投稿・注文の履歴</h3><div className="space-y-2">{selected.events.map((e:any)=><p key={e.id} className="rounded-lg border border-zinc-800 p-3 text-sm">{when(e.occurred_at)} ／ {eventLabels[e.kind]||e.kind}{e.detail?.status?" ／ "+(states[e.detail.status]||e.detail.status):""}</p>)}</div></section>
      <section><h3 className="mb-3 font-semibold">Stripeの返金履歴</h3><p className="mb-3 text-xs text-zinc-400">Stripe側の処理状態です。顧客の口座・明細への反映を確認した記録ではありません。</p>{selected.refundsTruncated&&<p className="text-amber-300">返金履歴の取得上限に達しました。Stripeで全履歴を確認してください。</p>}{selected.refunds.length?selected.refunds.map((r:any)=><p key={r.id} className="my-2 rounded-lg border border-zinc-800 p-3 text-sm">{when(r.createdAt)} ／ {money(r.amount,r.currency)} ／ {refundStates[r.status]||r.status}<span className="mt-1 block break-all text-xs text-zinc-500">{r.id}</span></p>):<p className="text-sm text-zinc-400">返金の記録なし</p>}</section>
     </section>}
+    </div>
    </>}
   </div>
  </main>;
