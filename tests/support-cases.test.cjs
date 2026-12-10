@@ -19,3 +19,10 @@ test('support case reads live refund states, reports missing evidence as unknown
  assert.doesNotMatch(JSON.stringify(r),/NEVER-RETURN|NOT-NEEDED/);assert.ok(h.calls.every(c=>!String(c.method).includes('create')));
  h.session.client_reference_id='another-order';await assert.rejects(api.supportCase(h.session.id,h));
 });
+test('identifier search and case keep the payment-order link when Checkout has no email',async()=>{
+ const h=setup();h.session.customer_details=null;h.session.customer_email=null;
+ for(const identifier of [h.session.id,h.session.payment_intent,h.id]){
+  const found=await api.searchSupportCases({identifier},h);assert.equal(found.matches.length,1);assert.equal(found.matches[0].payment.email,null);assert.equal(found.matches[0].payment.orderId,h.id);assert.equal(found.matches[0].order.order_id,h.id);
+ }
+ const found=await api.supportCase(h.session.id,h);assert.equal(found.payment.email,null);assert.equal(found.payment.orderId,h.id);assert.equal(found.order.history.status,'paid');assert.ok(h.calls.every(c=>!String(c.method).includes('create')));
+});
