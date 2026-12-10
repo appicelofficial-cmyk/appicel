@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import SupportProcedure from "./SupportProcedure";
 
 const reasons:Record<string,string>={site_http:"サイトへの接続異常",site_dom:"盤面の表示処理の異常",board_api:"空き状況の取得異常",cell_missing:"対象投稿が盤面にありません",image_http:"画像への接続異常",image_type:"画像応答の形式異常",video_api:"動画URLの取得異常",video_http:"動画への接続異常",video_thumbnail:"動画サムネイルの取得異常",timeout:"接続タイムアウト",observer_error:"監視側の確認失敗",probe_budget:"今回の確認範囲外",manifest_unavailable:"監視対象の取得失敗",healthy:"確認時点では正常",no_evidence:"監視記録なし"};
 const states:Record<string,string>={pending:"決済・掲載確定待ち",paid:"掲載確定",cancelled:"取消し",refund_required:"自動返金が必要",refund_failed:"自動返金の再確認が必要",cell_taken_refunded:"自動返金の受付記録あり",succeeded:"成功",failed:"失敗",canceled:"取消し",requires_action:"追加対応が必要",unpaid:"未払い",no_payment_required:"支払い不要"};
@@ -30,6 +31,7 @@ export default function SupportConsole(){
   <div className="mx-auto max-w-5xl">
    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 py-5"><a href="/" className="text-2xl font-bold">Appicel</a><h1 className="text-lg font-semibold">問い合わせ照合</h1>{authenticated&&<button onClick={logout} className={button}>ログアウト</button>}</header>
    <p className="my-5 text-sm leading-7 text-zinc-400">管理者専用・確認のみ。返金や投稿の変更はこの画面から実行されません。日時は日本時間で表示します。{authenticated&&<a href="/support/setup" className="ms-3 underline">監視の初期設定</a>}</p>
+   {authenticated&&<SupportProcedure/>}
    {error&&<p role="alert" className="my-4 rounded-lg border border-red-900 bg-red-950/40 p-4 text-sm">{error}</p>}
    {authenticated===null?<p>ログイン状態を確認中…</p>:!authenticated?<form onSubmit={login} className="max-w-md space-y-4 rounded-xl border border-zinc-800 p-5"><label className="block space-y-2"><span>管理者パスワード</span><input aria-label="管理者パスワード" autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} className={input}/></label><p className="text-xs leading-6 text-zinc-400">照合専用パスワードが未設定の場合は、既存の管理者削除用パスワードを使用します。</p><button disabled={busy} className={button}>{busy?"確認中…":"ログイン"}</button></form>:<>
     <form onSubmit={search} className="space-y-4 rounded-xl border border-zinc-800 p-5">
