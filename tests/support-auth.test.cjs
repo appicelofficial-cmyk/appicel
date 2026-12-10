@@ -10,7 +10,7 @@ test('support login uses signed, expiring httpOnly sessions and invalidates forg
  const other=loader({}, {process:{env:{...env,ADMIN_DELETE_KEY:'a-different-admin-key'}}})('lib/support-auth.ts');assert.equal(other.supportSession(signed),false);
 });
 test('support search and case reject missing sessions and cross-origin before Stripe or DB access',async()=>{
- for(const route of ['search','case']){
+ for(const route of ['search','case','desk']){
   let used=0;const load=loader({'../../../../lib/support-cases':{searchSupportCases:()=>{used++;},supportCase:()=>{used++;}}},{process:{env}});
   const api=load('app/api/support/'+route+'/route.ts');
   let r=await api.POST(new Request('https://app.invalid/api/support/'+route,{method:'POST',headers:{Origin:'https://evil.invalid'},body:'{}'}));assert.equal(r.status,403);
