@@ -14,6 +14,8 @@ GitHubの定期実行設定は有効。確認時点で実測した成功は初�
 
 管理画面にログインすると、上部の「問い合わせ・返金対応の手順」から受付・検索・決済/掲載確認・障害記録・返金履歴・判断・保存/Stripe対応の7手順と判断の目安をいつでも開ける。手順の開閉では検索入力や照合結果を保持する。印刷時には案内を除外する。
 
+2026-12-11、コミット `4cff8eb8cc7539b5f77ef2facdc3da2dfb5e84b5` をmainへ反映し、Vercelのsuccessを確認した（詳細 https://vercel.com/appicels-projects/appicel/4rJBDtFaNz5gTAY3cKp1zssWAhVK ）。ビルド、メールなしID照合を含む3テスト、390px/1440pxの実ブラウザ確認が成功。認証済みの本番管理画面でも手順を展開し、7手順・判断表・Google Pay等の照合案内の表示を確認した。顧客検索・決済・返金・DB変更は実行していない。
+
 Google Payなどでも、決済と注文の紐付けは `client_reference_id` と `metadata.orderId` によって行い、メールを照合キーの必須条件としていない。Stripeにメールがあればそのメールで検索し、メールがない/不明ならStripeのpi_決済ID・cs_セッションID・Appicel注文番号で検索する。すべて不明な場合、Stripeで日時・金額から候補を探して領収書や投稿タイトル等と照合する。ウォレットの取引番号をそのままStripe IDとして使えるとは限らず、日時・金額だけで本人と断定しない。Google Payの実決済は今回行っておらず、メールがnullのセッションで3種類のID検索と照合が成功することをローカルテストで確認した。Stripe公式資料： https://docs.stripe.com/google-pay?platform=web 、 https://docs.stripe.com/api/checkout/sessions/object 。
 
 問い合わせメールには、決済に使用したメールアドレス、決済した日、金額、投稿タイトル、表示されなかったおおよその日時を記載してもらう。決済IDや領収書、画像があれば任意で添付してもらう。カード番号・CVC・パスワードは受け取らない。
