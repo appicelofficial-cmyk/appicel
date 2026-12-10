@@ -58,3 +58,44 @@ GitHubの公開リポジトリの標準ランナーを使うため、新しい�
 同日の追記：ユーザーがappicel-testへのSQL適用成功を報告。固定テストプロジェクトへの読み取りで7RPCの存在、匿名ユーザーの照合RPC拒否、監視トークン必須を確認した。既存Stripeテスト決済5件のセッション・注文番号・保存済み掲載期間が一致した。監視記録は0件で、期間全体が「判断できない時間」となり返金参考額は未算出だった。検証設定の管理者キーは未設定のため、今回だけのランダムなローカル用キーで実Chromeのログイン・既存決済検索・照合画面・検証環境表示・ログアウト後401を確認した。ページ例外0件。注文・決済・返金・監視設定・観測記録は変更せず、ログイン試行カウンターだけを使用した。検証プロセスは終了済みで一時キーを保存していない。本番SQL適用・配信・監視開始は引き続き未実施。
 
 実DBの再点検は `node scripts/verify-support-live.cjs <appicel-test設定JSONのパス>`（読み取りのみ）。画面と認証の結合確認は `node scripts/verify-support-session-live.cjs <同パス>`（ログイン試行カウンターのみ更新）。後者は127.0.0.1:3243と専用の `.next-support` を使用し、確認後に終了する。設定ファイル内のキー値・顧客メール・決済番号・認証Cookieをログやレポートに出力しない。
+
+## 本番適用前のバックアップ取得
+
+2026-12-10、ユーザーがVercel Productionに `SUPPORT_ADMIN_KEY` を保存したと報告。値の取得・表示はしていない。GitHub mainは `b2041e16bef9d6d3987c441913fee37b4d11e9aa` と一致し、両公開ドメインの空き状況APIは200/no-store、スロット1024、有効な仮押さえと編集権は0だった。最新の完成済みバックアップは2026-12-02 02:53:28 JSTの本番固定ホスト分。既存クライアント4種の起動（17.11）とCAファイルの存在を確認した。今回の新しい取得・本番SQL・デプロイ・監視有効化はまだ行っていない。
+
+今回は既存の保存・決済RPCを置き換えず履歴テーブルとフックを追加するため、通常受付のままPostgreSQLの一貫したスナップショットを取得する。取得とSQL適用の間に注文が更新される可能性があるため、全DB復元を必要とする場合は取得時点以降のStripe決済を照合する。機能単体の切り戻しには、証拠を保持する `rollback_support_monitoring.sql` を使う。
+
+以下は以前成功した既存のバックアップスクリプトと非表示入力の手順。**PowerShellのブロック全体を貼り付ける**。`BACKUP ...` は実行後に求められる確認文字列であり、単独のコマンドではない。入力するパスワードはパスワードマネージャーに保存した **本番DB接続用** のもので、今回作成した管理画面用パスワードとは別。新しい `COMPLETED.json`・目録・ハッシュを照合してから本番SQLへ進む。Storage実体と復元実行試験は対象外。
+
+```powershell
+Set-Location -LiteralPath 'C:\Users\81709\OneDrive\Desktop\appicel'
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.FileName = (Get-Command node -ErrorAction Stop).Source
+$start.WorkingDirectory = (Get-Location).Path
+$backupBin = Join-Path $env:USERPROFILE 'Downloads\postgresql-17.11-5-windows-x64-binaries\pgsql\bin'
+$backupCa = Join-Path $env:USERPROFILE 'Downloads\prod-ca-2021.crt'
+$start.Arguments = 'scripts/backup-production-db.cjs --create --bin "' + $backupBin + '" --ca "' + $backupCa + '"'
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$confirmation = Read-Host '本番IDを照合し BACKUP vrtykwkzihmrqfgucewr と入力'
+if ($confirmation -cne 'BACKUP vrtykwkzihmrqfgucewr') { throw '本番確認文字列が一致しません。' }
+$secure = Read-Host '本番DBパスワード（非表示）' -AsSecureString
+$child = $null; $ptr = [IntPtr]::Zero; $bytes = $null
+try {
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  $bytes = [Text.Encoding]::UTF8.GetBytes($confirmation + [char]10 + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr))
+  $child = [Diagnostics.Process]::Start($start)
+  $child.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+  $child.StandardInput.Close()
+  [Array]::Clear($bytes, 0, $bytes.Length)
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+  $ptr = [IntPtr]::Zero
+  $child.WaitForExit()
+  if($child.ExitCode -ne 0){throw 'Backup command failed.'}
+} finally {
+  if($bytes){[Array]::Clear($bytes,0,$bytes.Length)}
+  if($ptr -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
+  $secure.Dispose()
+  if($child){$child.Dispose()}
+}
+```
