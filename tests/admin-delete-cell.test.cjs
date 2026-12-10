@@ -32,6 +32,7 @@ function setup(overrides = {}) {
           return crypto.timingSafeEqual(a, b);
         },
       };
+      if(name.endsWith('/admin-cell-preview'))return require('./helpers/load-video-ts.cjs')()('lib/admin-cell-preview.ts');
       if (name === "next/server") return {
         NextResponse: { json: (body, options) => ({ body, status: options?.status || 200, headers: options?.headers }) },
       };

@@ -1009,48 +1009,6 @@ export default function Home() {
     }
   }
 
-  async function adminDeleteCell(cell: any) {
-    const adminKey = window.prompt(t("管理者パスワードを入力してください"));
-
-    if (!adminKey) return;
-
-    const ok = window.confirm(
-      t(`本当に（${cell.x},${cell.y}）のセルを削除しますか？`)
-    );
-
-    if (!ok) return;
-
-    try {
-      const response = await fetch("/api/admin-delete-cell", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          cellId: cell.id,
-          adminKey,
-        }),
-      });
-
-      const result = await response.json();
-      if (!response.ok) {
-        const retryAfter = Number(response.headers.get("Retry-After"));
-        const fallback = response.status === 429
-          ? `認証試行の上限に達しました。${retryAfter > 0 ? `${retryAfter}秒後に` : "時間をおいて"}再度お試しください。`
-          : "削除できませんでした。時間をおいてお試しください。";
-        alert(t(typeof result.error === "string" ? result.error : fallback));
-        return;
-      }
-      setSelectedCell(null);
-      setComments([]);
-      fetchCells();
-      fetchPvRanking();
-      alert(t("セルを削除しました"));
-    } catch {
-      alert(t("削除結果を確認できませんでした。接続を確認し、画面を再読み込みしてください。"));
-    }
-  }
-  
   async function userDeleteCell(cell: any) {
     const inputPassword = window.prompt(t("削除用パスワードを入力してください"));
 
@@ -1998,11 +1956,6 @@ export default function Home() {
                 className="text-[11px] text-blue-300/80 hover:text-blue-300"
               >{t("投稿者削除")}</button>
             )}
-
-            <button
-              onClick={() => adminDeleteCell(selectedCell)}
-              className="text-[11px] text-blue-500/60 hover:text-blue-400"
-            >{t("管理者削除")}</button>
           </div>
                     </div>
                   </div>

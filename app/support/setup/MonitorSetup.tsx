@@ -9,7 +9,7 @@ export default function MonitorSetup(){
  }
  async function copy(value:string){try{await navigator.clipboard.writeText(value);}catch{setError("コピーできませんでした。「値を表示」を押し、欄の内容を選択してコピーしてください。");}}
  return <main lang="ja" dir="ltr" className="min-h-screen bg-black px-5 py-8 text-white"><div className="mx-auto max-w-2xl space-y-6">
-  <a href="/support" className="text-sm text-zinc-400 underline">問い合わせ照合へ戻る</a><h1 className="text-2xl font-bold">外部監視の初期設定</h1>
+  <a href="/admin" className="text-sm text-zinc-400 underline">Appicel管理へ戻る</a><h1 className="text-2xl font-bold">外部監視の初期設定</h1>
   <p className="text-sm leading-7 text-zinc-300">Appicelとは別の場所から5分間隔を目安に確認します。監視が遅れたり停止した時間は、正常として扱わず「記録なし」と表示します。</p>
   {error&&<p role="alert" className="rounded-lg border border-red-900 bg-red-950 p-4 text-sm">{error}</p>}
   {settings&&<>

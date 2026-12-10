@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {CELL_MATCH_FIELDS,verifiedCellPreview} from "../../../lib/admin-cell-preview";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return fail("送信データが正しくありません。", 400);
   }
-  const { cellId, adminKey } = input as Record<string, unknown>;
+  const { cellId, adminKey, previewToken } = input as Record<string, unknown>;
   // The existing UI sends cell.id as-is (numeric IDs or UUID strings).
   const validCellId = typeof cellId === "number"
     ? Number.isSafeInteger(cellId) && cellId > 0
@@ -76,8 +77,18 @@ export async function POST(request: Request) {
     if (!timingSafeEqual(suppliedHash, expectedHash)) {
       return fail("管理者パスワードが違います。", 401);
     }
-    const { error: deleteError } = await admin.from("cells").delete().eq("id", cellId);
-    if (deleteError) return fail("削除に失敗しました。時間をおいてお試しください。", 503);
+    if(previewToken!==undefined){
+      const expected=verifiedCellPreview(previewToken,cellId,serviceKey);
+      if(!expected)return fail("確認の有効期限が切れたか、確認情報が一致しません。対象を開き直してください。",409);
+      let query=admin.from("cells").delete().eq("id",cellId);
+      for(const field of CELL_MATCH_FIELDS)query=expected[field]===null?query.is(field,null):query.eq(field,expected[field]);
+      const deleted=await query.select("id");
+      if(deleted.error)return fail("削除に失敗しました。時間をおいてお試しください。",503);
+      if(!Array.isArray(deleted.data)||deleted.data.length!==1)return fail("対象が変更・削除されています。一覧を更新して再確認してください。",409);
+    }else{
+      const { error: deleteError } = await admin.from("cells").delete().eq("id", cellId);
+      if (deleteError) return fail("削除に失敗しました。時間をおいてお試しください。", 503);
+    }
     return NextResponse.json({ ok: true });
   } catch {
     return unavailable();
