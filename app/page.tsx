@@ -1538,6 +1538,7 @@ export default function Home() {
         <div
           key={`${x}-${y}`}
           data-cell={`${x},${y}`}
+          data-cell-id={cellData?.id?String(cellData.id):undefined}
           title={t(isHeld ? "決済手続き中" : editingLabel || `${x},${y}`)}
           aria-label={t(x + "," + y + " " + (isHeld ? "決済手続き中" : editingLabel))}
           onClick={() => handleCellClick(x, y)}
@@ -1585,7 +1586,7 @@ export default function Home() {
   }
 
   return (
-    <main data-view-mode={oneHandActive ? "one-hand" : "board"} data-browse-sort={oneHandSort} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
+    <main data-monitor-version="1" data-view-mode={oneHandActive ? "one-hand" : "board"} data-browse-sort={oneHandSort} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
       <header dir="ltr" className="relative grid h-[70px] shrink-0 grid-cols-[76px_minmax(0,1fr)_76px] items-center px-3 md:px-4">
       <div className="justify-self-start"><SiteMenu /></div>
       <h1 className="text-3xl md:text-4xl font-bold text-center">

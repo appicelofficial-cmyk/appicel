@@ -1,0 +1,43 @@
+name: Display monitor
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: display-monitor
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.event_name == 'workflow_dispatch' || vars.APPICEL_DISPLAY_MONITOR_ENABLED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Install locked dependencies without package scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Separate encrypted queues after token rotation
+        id: queue
+        env:
+          MONITOR_WRITE_TOKEN: ${{ secrets.APPICEL_MONITOR_WRITE_TOKEN }}
+        run: node -e "const c=require('node:crypto'),f=require('node:fs');if(!process.env.MONITOR_WRITE_TOKEN)process.exit(1);f.appendFileSync(process.env.GITHUB_OUTPUT,'namespace='+c.createHash('sha256').update(process.env.MONITOR_WRITE_TOKEN).digest('hex').slice(0,16)+'\n')"
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .display-monitor-state/state.enc
+          key: display-v1-${{ steps.queue.outputs.namespace }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: display-v1-${{ steps.queue.outputs.namespace }}-
+      - name: Observe display paths and deliver queued evidence
+        env:
+          MONITOR_SUPABASE_URL: ${{ secrets.APPICEL_MONITOR_SUPABASE_URL }}
+          MONITOR_SUPABASE_ANON_KEY: ${{ secrets.APPICEL_MONITOR_ANON_KEY }}
+          MONITOR_WRITE_TOKEN: ${{ secrets.APPICEL_MONITOR_WRITE_TOKEN }}
+        run: node scripts/display-monitor.cjs
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: always() && steps.queue.outputs.namespace != ''
+        with:
+          path: .display-monitor-state/state.enc
+          key: display-v1-${{ steps.queue.outputs.namespace }}-${{ github.run_id }}-${{ github.run_attempt }}
