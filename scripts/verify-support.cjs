@@ -18,7 +18,7 @@ async function main(){
    display:{available:true,start,end:now,estimatedFailedMs:600000,unknownMs:300000,failed:[{start:start+900000,end:start+1500000,reasons:['image_http']}],note:'5分間隔の観測から推定した区間です。厳密な開始・復旧時刻ではありません。'}};
   const reports=[];
   for(const width of [390,1440]){
-   const context=await browser.newContext({viewport:{width,height:900},isMobile:width<768,hasTouch:width<768}),page=await context.newPage(),errors=[];let logged=false,searchBody;
+   const context=await browser.newContext({serviceWorkers:'block',viewport:{width,height:900},isMobile:width<768,hasTouch:width<768}),page=await context.newPage(),errors=[];let logged=false,searchBody;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async r=>{const u=new URL(r.request().url()),method=r.request().method(),json=d=>r.fulfill({contentType:'application/json',headers:{'Cache-Control':'no-store'},body:JSON.stringify(d)});
     if(u.origin!==origin)return r.abort();
