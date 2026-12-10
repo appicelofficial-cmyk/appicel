@@ -1524,6 +1524,7 @@ export default function Home() {
         <div
           key={`${x}-${y}`}
           data-cell={`${x},${y}`}
+          data-cell-id={cellData?.id?String(cellData.id):undefined}
           title={t(isHeld ? "決済手続き中" : editingLabel || `${x},${y}`)}
           aria-label={t(x + "," + y + " " + (isHeld ? "決済手続き中" : editingLabel))}
           onClick={() => handleCellClick(x, y)}
@@ -1569,7 +1570,7 @@ export default function Home() {
   }
 
   return (
-    <main data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
+    <main data-monitor-version="1" data-view-mode={oneHandActive ? "one-hand" : "board"} className="min-h-screen xl:h-screen flex flex-col bg-black text-white overflow-y-auto xl:overflow-hidden">
       <header className="relative flex h-[70px] shrink-0 items-center justify-between gap-2 px-3 md:justify-center">
       <h1 className="text-3xl md:text-4xl font-bold text-center">
         Appicel

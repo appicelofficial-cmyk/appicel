@@ -19,6 +19,7 @@ test('video lifecycle: ownership, one order, atomic publication, replay, cancell
   assert.equal(wp.status,'paid');await db.query('delete from public.cells where id::text=$1',[wp.cell_id]);
   await db.exec(fs.readFileSync('supabase/migrations/202611170001_cell_videos.sql','utf8'));
   await db.exec(fs.readFileSync('supabase/migrations/202611170002_video_thumbnails.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/202612100001_support_monitoring.sql','utf8'));
   const config=(await db.query("select public,file_size_limit,allowed_mime_types from storage.buckets where id='cell-videos'")).rows[0];
   assert.equal(config.public,false);assert.equal(Number(config.file_size_limit),20971520);
   assert.deepEqual(config.allowed_mime_types,['video/mp4','image/jpeg']);
@@ -42,12 +43,15 @@ test('video lifecycle: ownership, one order, atomic publication, replay, cancell
   assert.equal((await reserve(payload(1),a,'video-second-request-123456')).status,'video_conflict');
   const finish=()=>call('finish_checkout_cell',[order.id,'cs_video','pi_video',order.cell_payload,250,'jpy',Math.floor(Date.parse(order.checkout_expires_at)/1000)]);
   const paid=await finish();assert.equal(paid.status,'paid');
+  const supportHistory=(await call('support_order_details',[[order.id]]))[0].history;
+  assert.equal(supportHistory.has_video,true);assert.equal(supportHistory.cell_id,paid.cell_id);assert.ok(supportHistory.publication_start);
   assert.ok((await call('play_cell_video',[paid.cell_id])).path===asset.path);
   assert.equal((await finish()).already_processed,true);
   assert.equal(await call('release_checkout_cell',[order.id,'cs_video']),false);
   await db.exec("update private.cell_videos set created_at=clock_timestamp()-interval '4 hours'");
   assert.deepEqual(await call('claim_video_garbage'),[]);
   await db.query('delete from public.cells where id::text=$1',[paid.cell_id]);
+  assert.equal((await call('support_order_details',[[order.id]]))[0].history.publication_start,supportHistory.publication_start);
   assert.equal(await call('play_cell_video',[paid.cell_id]),null);
   assert.equal((await call('claim_video_garbage'))[0].id,asset.id);
   assert.equal((await call('claim_video_garbage'))[0].id,asset.id); // remove failure retries
