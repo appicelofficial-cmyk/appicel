@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const loader=require('./helpers/load-video-ts.cjs');
 const env={ADMIN_DELETE_KEY:'unit-admin-key-at-least-16',SUPABASE_SERVICE_ROLE_KEY:'unit-service-secret',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',NODE_ENV:'development'};
-function setup(){const calls=[];const load=loader({'@supabase/supabase-js':{createClient:()=>({rpc:async(name,args)=>{calls.push({name,args});return {data:{allowed:true,retry_after:0},error:null};}})}},{process:{env}});return {load,calls,auth:load('lib/support-auth.ts')};}
+function setup(){const calls=[];const load=loader({'@supabase/supabase-js':{createClient:()=>({rpc:async(name,args)=>{if(name==='support_mfa_state')return {data:{enabled:false,version:'11111111-1111-4111-8111-111111111111',recovery_remaining:0},error:null};calls.push({name,args});return {data:{allowed:true,retry_after:0},error:null};}})}},{process:{env}});return {load,calls,auth:load('lib/support-auth.ts')};}
 test('support login uses signed, expiring httpOnly sessions and invalidates forged or rotated credentials',()=>{
  const h=setup(),request=new Request('https://app.invalid/api/support/session');assert.equal(h.auth.validSupportKey(env.ADMIN_DELETE_KEY),true);assert.equal(h.auth.validSupportKey('wrong'),false);
  const cookie=h.auth.supportCookie(request);assert.equal(cookie.name,'__Host-appicel_support');assert.equal(cookie.httpOnly,true);assert.equal(cookie.secure,true);assert.equal(cookie.sameSite,'strict');

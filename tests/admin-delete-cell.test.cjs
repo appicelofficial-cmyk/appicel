@@ -32,6 +32,8 @@ function setup(overrides = {}) {
           return crypto.timingSafeEqual(a, b);
         },
       };
+      if(name.endsWith('/support-auth'))return {authorizedSupportSession:async()=>true};
+      if(name.endsWith('/checkout-owner'))return {sameOrigin:()=>true};
       if(name.endsWith('/admin-cell-preview'))return require('./helpers/load-video-ts.cjs')()('lib/admin-cell-preview.ts');
       if (name === "next/server") return {
         NextResponse: { json: (body, options) => ({ body, status: options?.status || 200, headers: options?.headers }) },

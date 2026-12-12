@@ -3,6 +3,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {authorizedSupportSession} from "../../../lib/support-auth";
+import {sameOrigin} from "../../../lib/checkout-owner";
 import {CELL_MATCH_FIELDS,verifiedCellPreview} from "../../../lib/admin-cell-preview";
 
 export const runtime = "nodejs";
@@ -14,6 +16,8 @@ function fail(error: string, status: number) {
 export async function POST(request: Request) {
   const maintenance = maintenanceResponse("public");
   if (maintenance) return maintenance;
+  if(!sameOrigin(request))return fail("送信元を確認できません。",403);
+  if(!await authorizedSupportSession(request))return fail("管理者ログインが必要です。",401);
   let input: unknown;
   try {
     input = await request.json();

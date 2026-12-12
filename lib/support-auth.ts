@@ -1,23 +1,31 @@
 import {createHash,createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import {isIP} from "node:net";
 import {createClient} from "@supabase/supabase-js";
+import {loadMfaState,type MfaState} from "./support-mfa";
 const TTL=3600;
 export function supportKey(){const key=process.env.SUPPORT_ADMIN_KEY||process.env.ADMIN_DELETE_KEY||"";return key.length>=16&&key.length<=1024&&!/[\r\n\0]/.test(key)?key:"";}
 function cookieName(request:Request){return new URL(request.url).protocol==="https:"?"__Host-appicel_support":"appicel_support";}
-function signature(value:string){const secret=process.env.SUPPORT_SESSION_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY;if(!secret||!supportKey())throw Error("Support unavailable");return createHmac("sha256",secret).update("support-v1:"+supportKey()+":"+value).digest("hex");}
+function signature(value:string,version=1){const secret=process.env.SUPPORT_SESSION_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY;if(!secret||!supportKey())throw Error("Support unavailable");return createHmac("sha256",secret).update(`support-v${version}:`+supportKey()+":"+value).digest("hex");}
 function equal(a:string,b:string){return timingSafeEqual(createHash("sha256").update(a).digest(),createHash("sha256").update(b).digest());}
 export function validSupportKey(value:unknown){return typeof value==="string"&&value.length<=1024&&Boolean(supportKey())&&equal(value,supportKey());}
-export function supportSession(request:Request,now=Date.now()){
+export type SupportClaims={epoch:string;assurance:"password"|"mfa"|"recovery";verifiedAt:number};
+export function supportSessionClaims(request:Request,now=Date.now()):SupportClaims|null{
  try{
   const raw=request.headers.get("cookie")?.split(";").map(s=>s.trim()).find(s=>s.startsWith(cookieName(request)+"="))?.slice(cookieName(request).length+1)||"";
-  const [expiry,nonce,mac,...extra]=raw.split(".");
-  if(extra.length||!/^\d{10}$/.test(expiry)||!/^\w{48}$/.test(nonce)||!/^\w{64}$/.test(mac))return false;
-  const expires=Number(expiry);return expires>now/1000&&expires<=now/1000+TTL+60&&equal(mac,signature(expiry+"."+nonce));
- }catch{return false;}
+  const parts=raw.split("."),legacy=parts.length===3;if(!legacy&&parts.length!==6)return null;
+  const [expiry,nonce]=parts,epoch=legacy?"0":parts[2],assurance=legacy?"password":parts[3],verifiedAt=legacy?Number(expiry)-TTL:Number(parts[4]),mac=parts[parts.length-1];
+  if(!/^\d{10}$/.test(expiry)||!/^\w{48}$/.test(nonce)||!/^\w{64}$/.test(mac)||! /^(?:0|[0-9a-f-]{36})$/.test(epoch)||!["password","mfa","recovery"].includes(assurance))return null;
+  const expires=Number(expiry);if(!Number.isInteger(verifiedAt)||verifiedAt>now/1000+60||expires>verifiedAt+TTL||expires<=now/1000||expires>now/1000+TTL+60||!equal(mac,signature(parts.slice(0,-1).join("."),legacy?1:2)))return null;
+  return {epoch,assurance:assurance as SupportClaims["assurance"],verifiedAt};
+ }catch{return null;}
 }
-export function supportCookie(request:Request,clear=false){
- const value=clear?"":String(Math.floor(Date.now()/1000)+TTL)+"."+randomBytes(24).toString("hex");
- return {name:cookieName(request),value:clear?"":value+"."+signature(value),httpOnly:true,secure:new URL(request.url).protocol==="https:",sameSite:"strict" as const,path:"/",maxAge:clear?0:TTL};
+export function supportSession(request:Request,now=Date.now()){return supportSessionClaims(request,now)!==null;}
+export function sessionMatchesMfa(claims:SupportClaims|null,state:MfaState){return Boolean(claims&&(state.enabled?claims.epoch===state.version&&claims.assurance!=="password":claims.epoch==="0"&&claims.assurance==="password"));}
+export async function authorizedSupportSession(request:Request){const claims=supportSessionClaims(request);if(!claims)return false;try{return sessionMatchesMfa(claims,await loadMfaState(supportAdmin()));}catch{return false;}}
+export function supportCookie(request:Request,clear=false,claims:Partial<SupportClaims>={}){
+ const verifiedAt=claims.verifiedAt??Math.floor(Date.now()/1000),expires=verifiedAt+TTL;
+ const value=clear?"":[expires,randomBytes(24).toString("hex"),claims.epoch||"0",claims.assurance||"password",verifiedAt].join(".");
+ return {name:cookieName(request),value:clear?"":value+"."+signature(value,2),httpOnly:true,secure:new URL(request.url).protocol==="https:",sameSite:"strict" as const,path:"/",maxAge:clear?0:Math.max(0,expires-Math.floor(Date.now()/1000))};
 }
 export function supportAdmin(){
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;

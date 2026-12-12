@@ -1,9 +1,10 @@
 import {NextResponse} from "next/server";
 import {sameOrigin} from "../../../../lib/checkout-owner";
-import {supportSession,supportCookie,supportAdmin,supportIpHash,supportKey,validSupportKey,SUPPORT_HEADERS} from "../../../../lib/support-auth";
+import {supportSessionClaims,sessionMatchesMfa,supportCookie,supportAdmin,supportIpHash,supportKey,validSupportKey,SUPPORT_HEADERS} from "../../../../lib/support-auth";
+import {loadMfaState,claimMfa,MfaError} from "../../../../lib/support-mfa";
 export const runtime="nodejs";
 const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:SUPPORT_HEADERS});
-export async function GET(request:Request){return reply({authenticated:supportSession(request),configured:Boolean(supportKey())});}
+export async function GET(request:Request){try{const state=await loadMfaState(supportAdmin());return reply({authenticated:sessionMatchesMfa(supportSessionClaims(request),state),configured:Boolean(supportKey()),mfaRequired:state.enabled});}catch{return reply({error:"認証用の接続・追加SQLを確認してください。"},503);}}
 export async function POST(request:Request){
  if(!sameOrigin(request))return reply({error:"送信元を確認できません。"},403);
  try{
@@ -14,8 +15,11 @@ export async function POST(request:Request){
   if(attempt.error||!attempt.data||typeof attempt.data.allowed!=="boolean")throw Error();
   if(!attempt.data.allowed)return reply({error:"認証試行の上限です。15分ほど待って再度お試しください。"},429);
   if(!validSupportKey(body.password))return reply({error:"管理者パスワードが違います。"},401);
-  const response=reply({authenticated:true});response.cookies.set(supportCookie(request));return response;
- }catch{return reply({error:"管理者用の接続・SQL設定を確認してください。"},503);}
+  const state=await loadMfaState(admin);
+  if(state.enabled&&!body.code&&!body.recovery)return reply({error:"認証アプリのコード、または復旧コードが必要です。",mfaRequired:true},401);
+  const assurance=state.enabled?await claimMfa(admin,state,body):"password";
+  const response=reply({authenticated:true,mfaRequired:state.enabled,usedRecovery:assurance==="recovery"});response.cookies.set(supportCookie(request,false,{epoch:state.enabled?state.version:"0",assurance}));return response;
+ }catch(e){return e instanceof MfaError?reply({error:e.message},e.status):reply({error:"管理者用の接続・SQL設定を確認してください。"},503);}
 }
 export async function DELETE(request:Request){
  if(!sameOrigin(request))return reply({error:"送信元を確認できません。"},403);
