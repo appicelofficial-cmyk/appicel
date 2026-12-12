@@ -67,3 +67,11 @@ RFC6238既知ベクトル、暗号文の改ざん/別プロジェクト/別ID拒
 ## 本番SQL適用後
 
 2026-12-13 00:40 JST、ユーザーの成功報告後に固定本番プロジェクト `vrtykwkzihmrqfgucewr` を確認した。追加7RPCが存在し、7個すべてで公開用キーによる匿名実行が42501で拒否された。管理者権限の状態取得は成功。二段階認証は未登録、復旧コード0個、登録中と有効な秘密はいずれも未作成だった。公開2ドメインの空き状況APIは200/no-storeで1024スロット。秘密の作成や登録、注文・決済・投稿の更新はしていない。確認結果は `review-artifacts/support-mfa-production/schema-evidence.json`。配信はこの確認の後に行う。
+
+## 二段階認証版の配信
+
+2026-12-13、`bcc879dcb36dc7a98d3bc8938399818c0ce2cefa` を直前main `306466ed` から通常のfast-forward pushで配信。GitHubのProduction配信8497769456とVercelステータスがsuccess。詳細URLは `https://vercel.com/appicels-projects/appicel/5WoSKnqmk2aAt7BKsHQ2yDeCLqyp`。00:44 JST時点で公開2ドメインの登録ページと新しいJS、セッション応答、未認証拒否を確認した。照合・問い合わせ・セル・監視設定・MFA・旧削除APIの7経路すべてが未ログインで401、旧削除APIは異なる送信元で403。アセット一覧と1024スロットの座標/UUIDが両ドメインで一致した。
+
+GitHubの配信記録から得た最新4件の固有ホスト（`bcc879dc`,`dce92778`,`4cff8eb8`,`d728dc9a`）は、管理セッションAPIへの認証なしアクセスが302でVercelの `/sso-api` へ転送された。確認した旧版APIを直接呼んで認証を省略することはできなかった。全過去デプロイの網羅検査ではない。
+
+結果は `review-artifacts/support-mfa-production/deployment-evidence.json`。この時点では二段階認証はまだ未登録。本人による認証アプリ登録と復旧コード保存へ引き継ぐ。エージェントによる秘密作成・登録操作、投稿・決済・セル削除はしていない。この配信後の記録はローカル保存のみで追加pushしていない。
