@@ -1,0 +1,56 @@
+# セキュリティ修正 — 2026-12-13
+
+## 実装内容
+
+- 投稿者削除API: 15分間にIP別5回・セル別10回。DBの共有カウンターとロックで複数インスタンスを制限する。試行は成功・失敗を問わず数え、429とRetry-Afterを返す。DB障害・不正な制限応答では削除を実行しない。
+- 削除リクエスト: 同一Origin、UUID、文字列と長さを検証。本文はContent-Lengthに依存せず4KBまで。存在しない削除認証と誤ったパスワードの応答を統一し、内部エラー本文を公開しない。
+- 新規の削除パスワード: 任意設定を維持し、設定する場合は12〜128文字。salt付きscrypt（N=32768, r=8, p=3、32バイト）とバージョン付き形式を使用。既存投稿・開始済み決済の旧SHA-256は削除時に引き続き検証できる。既存利用者にパスワード変更を要求しない。
+- PV: 本番で欠けていた記録RPCを追加し、既存のPV履歴を保持。匿名・authenticatedの直接書き込みを剥奪。IPまたは閲覧者IDで1時間の重複を抑え、UTC/JSTで同じ判定となる。Vercelの上書きする接続元だけを信頼し、IPv4相当のIPv6も同一に扱う。
+- 画像: 新規アップロードはサーバーでデコード・向き補正・再エンコードし、EXIF/XMPを除く。元画像とトリミング画像のどちらも共通APIを通る。複数ページ画像は静止画像として誤保存せず拒否する。既存保存画像の再処理は行っていない。
+- 管理ログアウト: 署名CookieのSHA-256だけをDBの失効表に保存し、コピー済みCookieも拒否。全管理API、旧削除API、MFA設定API、状態確認が失効状態を参照する。別のログインは維持。失効できなければ503を返し、画面に失敗を表示する。現在のMFA秘密・復旧コードは変更しない。
+- 保護ヘッダー: 全経路でframe-ancestors 'none'、X-Frame-Options DENY、nosniff、Referrer-Policy、Permissions-Policy。管理ページはno-referrer/noindex。CSPは埋め込み等を制限するもので、script-srcによる全面的なXSS対策を追加したとの意味ではない。
+- DB権限: 公開に必要な5テーブルのSELECTだけを維持。削除認証・注文・内部ログ等の不要な匿名権限と、TRUNCATE/TRIGGER/REFERENCES等を剥奪する。サービス経由の投稿・決済・照合・削除を維持する。
+- 開発依存関係: TypeScript ESLint系列とminimatch等を互換範囲で更新。npm auditは公開用・開発用を含め0件。
+
+パスワード保存のパラメーターは [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) の省メモリ構成に合わせている。
+
+## 検証結果
+
+- `node --test tests/*.test.cjs`: 252件成功、失敗・skipなし。SQLはPGliteの端末内DBのみ。新旧削除認証、新規保存、同時試行、期間経過、PV履歴保持と直接書き込み拒否、画像の向きとEXIF除去、コピーCookieの失効を含む。
+- 一括SQLを2回実行し、読み取り確認SQLが期待値を返すことも試験済み。MFAの既存状態は保持される。
+- Windowsの補助ツール試験は、PowerShell 5.1が正しいACLモジュールを読み込むよう、試験プロセスのPSModulePathをWindowsPowerShell用に指定した。OSの永続設定は変えていない。
+- `npm run build`: 成功、型検査成功。仮の公開接続先でビルドし、本番秘密値は使っていない。
+- 新設のTSファイル・削除API・Next設定のESLint、確認スクリプトの構文検査: 成功。
+- 実Chrome 390px/1440px: 二段階認証の登録・通常ログイン・復旧コード・再利用拒否・ログアウト・設定変更による失効を端末内DBとダミー認証情報で確認。ページ例外0。実ページ応答の保護ヘッダーも確認した。
+- 監査・試験・ビルドの詳細はローカルの `review-artifacts/security-fixes-*` と `review-artifacts/support-mfa/evidence.json`。本番へパスワード総当たり、投稿、決済、セル削除は行っていない。
+
+## DB適用順序
+
+1. 固定検証プロジェクト **appicel-test / axvkqoehexqjfwapnfwt** のSQL Editorへ `SECURITY_HARDENING_APPLY.sql` の全文を貼り付けて実行する。4本の追加SQLを1トランザクションにまとめている。既存投稿・決済・PV履歴・MFA秘密は削除も書き換えもしない。
+2. `SECURITY_HARDENING_VERIFY.sql` を実行し、保護項目がすべてtrueであることを確認する。`mfa_enabled` は導入前の状態を示すため、認証アプリ未登録の検証環境ではfalseでよい。`pv_rows` は既存PV件数。
+3. 次のコマンドでテストDBのRPC存在・匿名実行拒否・公開SELECT維持・内部テーブル参照拒否を読み取りと不正入力だけで確認する。認証情報・顧客データは表示しない。
+
+```powershell
+node scripts/verify-security-schema.cjs 'C:\Users\81709\OneDrive\Desktop\appicel\.local-stripe-sandbox\settings.json'
+```
+
+4. MFA登録後の状態を含む新しい本番バックアップを取得・照合する。従来の非表示入力方式を使い、パスワードをチャットやコマンド引数へ入れない。既存のバックアップ手順は `C:\Users\81709\OneDrive\Desktop\appicel\supabase\PRODUCTION_MANUAL_BACKUP.md`。復元試験とStorage実体のバックアップは別扱い。復元が必要ならバックアップ後の注文をStripeと照合する。
+5. 本番 **vrtykwkzihmrqfgucewr** へ、検証済みと同じ一括SQLを適用して確認SQLを実行する。本番では現在有効なMFAがtrueのままであることを確認する。
+6. 次の読み取りチェックを行った後に、セキュリティ修正版アプリを配信する。先にアプリを配信すると、新しいRPCがない場合に削除や管理認証が安全側で停止する。
+
+```powershell
+node scripts/verify-security-schema.cjs --production 'C:\Users\81709\OneDrive\Desktop\appicel\.env.local'
+```
+
+7. 公開2ドメインの保護ヘッダー、1024スロットと公開API、未認証の管理API拒否、本人によるMFAログインとログアウトを確認する。確認のための本番投稿・決済・セル削除はしない。旧デプロイ固有ホストの認証保護も維持する。
+
+一括適用SQLのSHA-256（LF版）:
+`dfe82617f1d8860df0220e05b37ea495a8bdd36c78a878ed97caba76332b0a8b`
+
+## ロールバック時の注意
+
+匿名の直接書き込み権限を戻さない。既存MFA状態・復旧コードを消さない。修正版公開後にscrypt方式の新規投稿が発生した場合、旧方式だけを扱う版へ戻すと、その投稿の自己削除ができなくなる。復旧するアプリも新旧パスワード検証とセッション失効を保持した版とする。
+
+## 現在の適用状況
+
+ローカル実装・端末内DB・実ブラウザ検証まで完了。検証用Supabaseおよび本番への追加SQL適用、GitHubへのpush、Vercel配信はまだ行っていない。次は検証用Supabaseへの一括SQL適用。

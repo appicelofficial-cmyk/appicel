@@ -214,6 +214,17 @@ export async function POST(request: Request) {
     const filePath =
       `uploads/${today}/${randomUUID()}.${extension}`;
 
+    // Decode every image on the server. Default Sharp output strips metadata;
+    // auto-orientation preserves the intended orientation of phone photos.
+    let cleanBuffer: Buffer;
+    try {
+      if ((metadata.pages || 1) > 1) throw Error();
+      cleanBuffer = await sharp(buffer, {limitInputPixels: 40_000_000}).rotate().toBuffer();
+      if (cleanBuffer.length > MAX_FILE_SIZE) throw Error();
+    } catch {
+      return NextResponse.json({error: "正しい画像ファイルではありません"}, {status: 400});
+    }
+
     // -----------------------------
     // Supabaseへアップロード
     // -----------------------------
@@ -224,7 +235,7 @@ export async function POST(request: Request) {
       .from("cell-images")
       .upload(
         filePath,
-        buffer,
+        cleanBuffer,
         {
           contentType,
           upsert: false,

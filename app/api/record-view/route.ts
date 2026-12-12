@@ -34,15 +34,22 @@ export async function POST(request: Request) {
   }
 
   // Only trust a header overwritten by the deployment's ingress proxy.
-  const header = process.env.PV_TRUSTED_IP_HEADER ||
-    (process.env.VERCEL === "1" ? "x-vercel-forwarded-for" : "");
+  const header = process.env.VERCEL === "1" ? "x-vercel-forwarded-for" :
+    (process.env.PV_TRUSTED_IP_HEADER || "");
   let ip = header ? request.headers.get(header)?.split(",")[0]?.trim() : undefined;
   if (!ip && process.env.NODE_ENV === "development") ip = "127.0.0.1";
   if (!ip || !isIP(ip)) {
     return NextResponse.json({ error: "Client IP is unavailable" }, { status: 503 });
   }
   // Normalize equivalent IPv6 representations before hashing.
-  if (isIP(ip) === 6) ip = new URL(`http://[${ip}]/`).hostname.toLowerCase();
+  if (isIP(ip) === 6) {
+    ip = new URL(`http://[${ip}]/`).hostname.slice(1,-1).toLowerCase();
+    const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(ip);
+    if (mapped) {
+      const high=parseInt(mapped[1],16),low=parseInt(mapped[2],16);
+      ip=`${high>>8}.${high&255}.${low>>8}.${low&255}`;
+    }
+  }
   const ipHash = createHmac("sha256", process.env.PV_IP_HASH_SECRET || key)
     .update(`appicel:pv:ip:${ip}`).digest("hex");
 

@@ -1,10 +1,10 @@
 import {NextResponse} from "next/server";
 import {sameOrigin} from "../../../../lib/checkout-owner";
-import {supportSessionClaims,sessionMatchesMfa,supportCookie,supportAdmin,supportIpHash,supportKey,validSupportKey,SUPPORT_HEADERS} from "../../../../lib/support-auth";
+import {supportSessionClaims,sessionMatchesMfa,supportSessionActive,revokeSupportSession,supportCookie,supportAdmin,supportIpHash,supportKey,validSupportKey,SUPPORT_HEADERS} from "../../../../lib/support-auth";
 import {loadMfaState,claimMfa,MfaError} from "../../../../lib/support-mfa";
 export const runtime="nodejs";
 const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:SUPPORT_HEADERS});
-export async function GET(request:Request){try{const state=await loadMfaState(supportAdmin());return reply({authenticated:sessionMatchesMfa(supportSessionClaims(request),state),configured:Boolean(supportKey()),mfaRequired:state.enabled});}catch{return reply({error:"認証用の接続・追加SQLを確認してください。"},503);}}
+export async function GET(request:Request){try{const admin=supportAdmin(),state=await loadMfaState(admin);return reply({authenticated:sessionMatchesMfa(supportSessionClaims(request),state)&&await supportSessionActive(request,admin),configured:Boolean(supportKey()),mfaRequired:state.enabled});}catch{return reply({error:"認証用の接続・追加SQLを確認してください。"},503);}}
 export async function POST(request:Request){
  if(!sameOrigin(request))return reply({error:"送信元を確認できません。"},403);
  try{
@@ -23,5 +23,5 @@ export async function POST(request:Request){
 }
 export async function DELETE(request:Request){
  if(!sameOrigin(request))return reply({error:"送信元を確認できません。"},403);
- const response=reply({authenticated:false});response.cookies.set(supportCookie(request,true));return response;
+ try{await revokeSupportSession(request);const response=reply({authenticated:false});response.cookies.set(supportCookie(request,true));return response;}catch{return reply({error:"ログアウトを完了できませんでした。接続を確認して再度お試しください。"},503);}
 }

@@ -2167,8 +2167,10 @@ export default function Home() {
               type="password"
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
-              maxLength={50}
-              placeholder={t("削除用パスワード（任意・4文字以上）")}
+              maxLength={128}
+              minLength={12}
+              autoComplete="new-password"
+              placeholder={t("削除用パスワード（任意・12文字以上）")}
               className="w-full p-2 mb-2 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
 

@@ -21,7 +21,19 @@ export function supportSessionClaims(request:Request,now=Date.now()):SupportClai
 }
 export function supportSession(request:Request,now=Date.now()){return supportSessionClaims(request,now)!==null;}
 export function sessionMatchesMfa(claims:SupportClaims|null,state:MfaState){return Boolean(claims&&(state.enabled?claims.epoch===state.version&&claims.assurance!=="password":claims.epoch==="0"&&claims.assurance==="password"));}
-export async function authorizedSupportSession(request:Request){const claims=supportSessionClaims(request);if(!claims)return false;try{return sessionMatchesMfa(claims,await loadMfaState(supportAdmin()));}catch{return false;}}
+// Store only a digest of the signed cookie, never the bearer credential itself.
+function sessionHash(request:Request){const raw=request.headers.get("cookie")?.split(";").map(s=>s.trim()).find(s=>s.startsWith(cookieName(request)+"="))?.slice(cookieName(request).length+1)||"";return createHash("sha256").update(raw).digest("hex");}
+export async function supportSessionActive(request:Request,admin= supportAdmin()){
+ if(!supportSessionClaims(request))return false;
+ const result=await admin.rpc("support_session_active",{p_hash:sessionHash(request)});
+ if(result.error||typeof result.data!=="boolean")throw Error("Session check unavailable");return result.data;
+}
+export async function revokeSupportSession(request:Request){
+ if(!supportSessionClaims(request))return;
+ const result=await supportAdmin().rpc("support_session_revoke",{p_hash:sessionHash(request)});
+ if(result.error||result.data!==true)throw Error("Session revocation unavailable");
+}
+export async function authorizedSupportSession(request:Request){const claims=supportSessionClaims(request);if(!claims)return false;try{const admin=supportAdmin();return sessionMatchesMfa(claims,await loadMfaState(admin))&&await supportSessionActive(request,admin);}catch{return false;}}
 export function supportCookie(request:Request,clear=false,claims:Partial<SupportClaims>={}){
  const verifiedAt=claims.verifiedAt??Math.floor(Date.now()/1000),expires=verifiedAt+TTL;
  const value=clear?"":[expires,randomBytes(24).toString("hex"),claims.epoch||"0",claims.assurance||"password",verifiedAt].join(".");

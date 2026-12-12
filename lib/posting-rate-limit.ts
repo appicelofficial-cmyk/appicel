@@ -12,7 +12,7 @@ const LABELS: Record<PostingScope, string> = {
 };
 
 // 本番では必ず入口プロキシが上書きするヘッダーだけを信頼する。
-function connectionHash(request: Request, key: string) {
+export function connectionHash(request: Request, key: string) {
   const header = process.env.VERCEL === "1"
     ? "x-vercel-forwarded-for" : process.env.POSTING_TRUSTED_IP_HEADER;
   let ip = header ? request.headers.get(header)?.split(",")[0]?.trim() : undefined;
