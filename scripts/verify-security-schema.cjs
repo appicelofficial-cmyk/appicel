@@ -16,9 +16,16 @@ async function main(){let stage='configuration';try{
  stage='schema';const schema=await request('',admin);assert.equal(schema.status,200);const spec=await schema.json();assert.ok(entries.every(([n])=>spec.paths?.['/rpc/'+n]));
  stage='anonymous-rpc-denial';for(const [name,args] of entries){const r=await request('rpc/'+name,anon,args),value=await r.json();assert.ok([401,403].includes(r.status));assert.equal(value.code,'42501');}
  stage='public-read';for(const table of ['cells','cell_views','cell_images','cell_links','comments']){const r=await request(table+'?select=*&limit=0',anon);assert.equal(r.status,200);await r.body.cancel();}
- stage='private-denial';for(const table of ['cell_delete_passwords','free_cell_posts','image_upload_logs','pending_cell_orders']){const r=await request(table+'?select=*&limit=0',anon);assert.ok([401,403].includes(r.status));await r.body.cancel();}
+ stage='private-denial';let privateReadsDenied=0;const optionalTablesNotExposed=[];
+ for(const table of ['cell_delete_passwords','free_cell_posts','image_upload_logs','pending_cell_orders']){
+  const r=await request(table+'?select=*&limit=0',anon),value=await r.json();
+  // The old upload log never existed in some test installations. Its absence
+  // from both the service schema and anonymous endpoint is not a grant failure.
+  if(table==='image_upload_logs'&&!spec.paths?.['/'+table]&&r.status===404&&value.code==='PGRST205'){optionalTablesNotExposed.push(table);continue;}
+  assert.ok([401,403].includes(r.status));assert.equal(value.code,'42501');privateReadsDenied++;
+ }
  stage='session-check';const active=await request('rpc/support_session_active',admin,{p_hash:'0'.repeat(64)});assert.equal(active.status,200);assert.equal(typeof await active.json(),'boolean');
- const report={project:ref,rpcsPresent:4,anonymousRpcsDenied:4,publicReads:5,privateReadsDenied:4,sessionCheck:true,realSessionUsed:false,postsOrPaymentsChanged:false};
+ const report={project:ref,rpcsPresent:4,anonymousRpcsDenied:4,publicReads:5,privateReadsDenied,optionalTablesNotExposed,sessionCheck:true,realSessionUsed:false,postsOrPaymentsChanged:false};
  const out='review-artifacts/security-hardening-'+(production?'production':'test');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'schema-evidence.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }catch{console.error('Security schema check failed at '+stage+' (values suppressed).');process.exitCode=1;}}
 main();

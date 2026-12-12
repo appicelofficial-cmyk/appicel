@@ -53,4 +53,12 @@ node scripts/verify-security-schema.cjs --production 'C:\Users\81709\OneDrive\De
 
 ## 現在の適用状況
 
-ローカル実装・端末内DB・実ブラウザ検証まで完了。検証用Supabaseおよび本番への追加SQL適用、GitHubへのpush、Vercel配信はまだ行っていない。次は検証用Supabaseへの一括SQL適用。
+ローカル実装・端末内DB・実ブラウザ検証まで完了。ユーザーが検証用Supabaseへの一括SQL適用成功を報告し、API経由の反映確認に合格した。本番への追加SQL適用、GitHubへのpush、Vercel配信はまだ行っていない。
+
+### 検証用Supabaseの適用後確認
+
+2026-12-13、固定検証プロジェクト `axvkqoehexqjfwapnfwt` で追加4RPCの存在、4RPCすべての匿名実行拒否（42501）、公開5テーブルの参照、内部3テーブルの参照拒否（42501）、管理者権限でのセッション状態判定を確認した。実際の認証Cookie・投稿・注文・決済は使わず、変更していない。結果は `review-artifacts/security-hardening-test/schema-evidence.json`。
+
+旧 `image_upload_logs` は検証環境のサービス用スキーマ定義に存在せず、匿名参照も404/PGRST205だった。このテーブルは追加SQLでも存在する場合だけ権限を剥奪する設計で、初回の確認スクリプトがこの環境差を想定していなかった。任意の旧テーブルがない場合にだけ許容するようスクリプトを修正し、必須テーブルの欠落や内部データ参照の許可は引き続き失敗させる2件の回帰試験に合格した。修正後、検証環境の全APIチェックに合格した。
+
+SQL Editor画面で検証プロジェクトと適用成功表示を確認した。読み取り確認用に新しいクエリを開いたが、自動入力が反映されず、確認SQLは実行していない。テーブルのINSERT/UPDATE/DELETE/TRUNCATE等の実効権限とRLSの最終確認は、`SECURITY_HARDENING_VERIFY.sql` の結果待ち。画面上のクエリによるDB更新は行っていない。この確認後、新しい本番バックアップへ進む。
