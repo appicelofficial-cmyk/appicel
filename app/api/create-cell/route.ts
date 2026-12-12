@@ -4,7 +4,8 @@ import { rpc } from "../../../lib/checkout";
 import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting-rate-limit";
 import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
+import {hashDeletePassword, validNewDeletePassword} from "../../../lib/delete-password";
 
 const PLANS = {
   normal_free_1d: {
@@ -74,11 +75,6 @@ const PLANS = {
 
 type PlanId = keyof typeof PLANS;
 
-function hashPassword(password: string, salt: string) {
-  return createHash("sha256")
-    .update(`${salt}:${password}`)
-    .digest("hex");
-}
 
 async function countFreePosts(
   supabaseAdmin: any,
@@ -157,6 +153,7 @@ export async function POST(request: Request) {
       .trim()
       .slice(0, plan.descriptionMax);
 
+    if (deletePassword != null && typeof deletePassword !== "string") return NextResponse.json({error: "入力内容を確認してください。"}, {status: 400});
     const finalDeletePassword = String(deletePassword || "").trim();
 
     const rawLinks = Array.isArray(links)
@@ -221,9 +218,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (finalDeletePassword && finalDeletePassword.length < 4) {
+    if (finalDeletePassword && !validNewDeletePassword(finalDeletePassword)) {
       return NextResponse.json(
-        { error: "削除用パスワードは4文字以上にしてください" },
+        { error: "削除用パスワードは12〜128文字にしてください" },
         { status: 400 }
       );
     }
@@ -264,7 +261,7 @@ export async function POST(request: Request) {
         is_premium: plan.isPremium, price_yen: plan.priceYen, rental_days: plan.rentalDays,
         viewer_id: finalViewerId, comments_enabled: true, links: finalLinks, images: finalImages,
       },
-      p_edit_owner: checkoutOwner(request), p_ip_hash: ipHash, p_password_hash: salt ? hashPassword(finalDeletePassword, salt) : null, p_salt: salt,
+      p_edit_owner: checkoutOwner(request), p_ip_hash: ipHash, p_password_hash: salt ? await hashDeletePassword(finalDeletePassword, salt) : null, p_salt: salt,
     });
     if (result.status === "daily_limit") return NextResponse.json({ error: "無料通常1日セルは1人1日3回までです。" }, { status: 429 });
     if (result.status === "editing_conflict") return NextResponse.json({ code: "editing_conflict", error: "ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。" }, { status: 409 });

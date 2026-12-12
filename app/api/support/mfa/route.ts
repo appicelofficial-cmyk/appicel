@@ -1,14 +1,14 @@
 import {randomUUID} from "node:crypto";
 import {NextResponse} from "next/server";
 import {sameOrigin} from "../../../../lib/checkout-owner";
-import {supportAdmin,supportCookie,supportIpHash,supportKey,validSupportKey,supportSessionClaims,sessionMatchesMfa,SUPPORT_HEADERS,type SupportClaims} from "../../../../lib/support-auth";
+import {supportAdmin,supportCookie,supportIpHash,supportKey,validSupportKey,supportSessionClaims,sessionMatchesMfa,supportSessionActive,SUPPORT_HEADERS,type SupportClaims} from "../../../../lib/support-auth";
 import {loadMfaState,mfaRpc,mfaGate,claimMfa,newMfaSetup,sealMfaSecret,openMfaSecret,verifyMfaCode,newRecoveryCodes,MfaError,type MfaState} from "../../../../lib/support-mfa";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:SUPPORT_HEADERS});
 const fresh=(claims:SupportClaims)=>claims.assurance!=="password"&&Date.now()/1000-claims.verifiedAt<300;
 async function context(request:Request){
  const claims=supportSessionClaims(request);if(!claims)throw new MfaError(401,"管理者ログインが必要です。");
- const admin=supportAdmin(),state=await loadMfaState(admin);if(!sessionMatchesMfa(claims,state))throw new MfaError(401,"管理者ログインが必要です。");return {admin,state,claims};
+ const admin=supportAdmin(),state=await loadMfaState(admin);if(!sessionMatchesMfa(claims,state)||!await supportSessionActive(request,admin))throw new MfaError(401,"管理者ログインが必要です。");return {admin,state,claims};
 }
 export async function GET(request:Request){try{const {state,claims}=await context(request);return reply({enabled:state.enabled,recoveryRemaining:state.recovery_remaining,reauthRequired:state.enabled&&!fresh(claims)});}catch(e){return failure(e);}}
 function failure(e:unknown){return e instanceof MfaError?reply({error:e.message},e.status):reply({error:"二段階認証の処理が完了しませんでした。状態を再確認してください。"},503);}

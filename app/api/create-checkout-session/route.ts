@@ -6,7 +6,8 @@ import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
 import { isLocale } from "../../../lib/i18n";
 import Stripe from "stripe";
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
+import {hashDeletePassword, validNewDeletePassword} from "../../../lib/delete-password";
 
 const PLANS = {
   normal_free_1d: {
@@ -76,11 +77,6 @@ const PLANS = {
 
 type PlanId = keyof typeof PLANS;
 
-function hashPassword(password: string, salt: string) {
-  return createHash("sha256")
-    .update(`${salt}:${password}`)
-    .digest("hex");
-}
 
 export async function POST(request: Request) {
   const maintenance = maintenanceResponse("public");
@@ -134,6 +130,7 @@ export async function POST(request: Request) {
       .trim()
       .slice(0, plan.descriptionMax);
 
+    if (deletePassword != null && typeof deletePassword !== "string") return NextResponse.json({error: "入力内容を確認してください。"}, {status: 400});
     const finalDeletePassword = String(deletePassword || "").trim();
 
     if (!finalTitle) {
@@ -143,9 +140,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (finalDeletePassword && finalDeletePassword.length < 4) {
+    if (finalDeletePassword && !validNewDeletePassword(finalDeletePassword)) {
       return NextResponse.json(
-        { error: "削除用パスワードは4文字以上にしてください" },
+        { error: "削除用パスワードは12〜128文字にしてください" },
         { status: 400 }
       );
     }
@@ -235,7 +232,7 @@ export async function POST(request: Request) {
 
     if (finalDeletePassword) {
       passwordSalt = randomBytes(16).toString("hex");
-      passwordHash = hashPassword(finalDeletePassword, passwordSalt);
+      passwordHash = await hashDeletePassword(finalDeletePassword, passwordSalt);
     }
 
     const reserved = await rpc(supabaseAdmin, "reserve_checkout_cell", {

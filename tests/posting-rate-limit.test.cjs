@@ -26,7 +26,7 @@ function setup(options = {}) {
     rpc: async (name, args) => {
       if(name!=='consume_posting_attempt') {
         if(options.dbError) return {data:null,error:{message:'private DB secret'}};
-        state.events.push(name);
+        state.events.push(name);if(name==='save_free_cell'||name==='reserve_checkout_cell')state.passwordArgs=args;
         if(name==='attach_checkout_session') return {data:true,error:null};
         if(name==='reserve_checkout_cell') {
           state.writes.push({table:'pending_cell_orders',method:'insert',args:[[{cell_payload:args.p_payload}]]});
@@ -92,7 +92,7 @@ function setup(options = {}) {
     '@supabase/supabase-js': { createClient: () => admin },
     'next/server': { NextResponse: { json: (data, init) => ({ data, status: init?.status || 200, headers: init?.headers }) } },
     stripe: Stripe,
-    sharp: () => { state.events.push('sharp'); return { metadata: async () => {
+    sharp: () => { state.events.push('sharp'); return { rotate:()=>({toBuffer:async()=>Buffer.from('clean-image')}), metadata: async () => {
       if (options.badImage) throw Error('private Sharp secret');
       return { format: 'png', width: 2, height: 2 };
     } }; },
@@ -249,4 +249,16 @@ test('shared DB mock demonstrates API/IP isolation across handlers and retry exp
   assert.equal((await second.post('create-checkout-session')).headers['Retry-After'], '1');
   first.database.now += 1;
   assert.equal((await first.post('create-checkout-session')).status, 200);
+});
+
+
+test('new posting credentials require 12 characters and persist only the slow hash for free and paid posts', async()=>{
+ for(const scope of ['create-cell','create-checkout-session']){
+  const body={...valid,planId:scope==='create-cell'?'normal_free_1d':'premium_1d',deletePassword:'1234'};
+  const bad=setup();assert.equal((await bad.post(scope,body)).status,400);assert.equal(bad.state.writes.length,0);
+  const good=setup();body.deletePassword='long-test-password';assert.equal((await good.post(scope,body)).status,200);
+  assert.match(good.state.passwordArgs.p_password_hash,/^scrypt-v1\$[a-f0-9]{64}$/);
+  assert.match(good.state.passwordArgs.p_salt,/^[a-f0-9]{32}$/);
+  assert.doesNotMatch(JSON.stringify(good.state.passwordArgs),/long-test-password/);
+ }
 });
