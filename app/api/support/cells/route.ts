@@ -1,13 +1,13 @@
 import {NextResponse} from "next/server";
 import {sameOrigin} from "../../../../lib/checkout-owner";
-import {supportAdmin,supportSession,SUPPORT_HEADERS} from "../../../../lib/support-auth";
+import {supportAdmin,authorizedSupportSession,SUPPORT_HEADERS} from "../../../../lib/support-auth";
 import {CELL_PREVIEW_COLUMNS,cellPreviewToken,publicCell,validCellId} from "../../../../lib/admin-cell-preview";
 import {POST as deleteCell} from "../../admin-delete-cell/route";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:SUPPORT_HEADERS});
 export async function POST(request:Request){
  if(!sameOrigin(request))return reply({error:"送信元を確認できません。"},403);
- if(!supportSession(request))return reply({error:"管理者ログインが必要です。",code:"session_required"},401);
+ if(!await authorizedSupportSession(request))return reply({error:"管理者ログインが必要です。",code:"session_required"},401);
  try{
   const raw=await request.text();if(raw.length>65536)return reply({error:"入力が長すぎます。"},413);
   const body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))return reply({error:"操作を確認してください。"},400);

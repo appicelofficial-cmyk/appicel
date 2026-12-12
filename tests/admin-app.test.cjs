@@ -18,7 +18,7 @@ function fixture(){
   };return q;
  }};
  const env={NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:secret,ADMIN_DELETE_KEY:'separate-delete-password'};
- const loader=load({'../../../../lib/support-auth':{supportSession:()=>state.authenticated,supportAdmin:()=>admin,SUPPORT_HEADERS:{'Cache-Control':'no-store, private'}},'@supabase/supabase-js':{createClient:()=>admin},'../../../lib/maintenance':{maintenanceResponse:()=>null}},{Request,Headers,process:{env}});
+ const loader=load({'../../../../lib/support-auth':{authorizedSupportSession:async()=>state.authenticated,supportAdmin:()=>admin,SUPPORT_HEADERS:{'Cache-Control':'no-store, private'}},'../../../lib/support-auth':{authorizedSupportSession:async()=>state.authenticated},'@supabase/supabase-js':{createClient:()=>admin},'../../../lib/maintenance':{maintenanceResponse:()=>null}},{Request,Headers,process:{env}});
  const route=loader('app/api/support/cells/route.ts').POST;
  const call=(data,origin='https://admin.invalid')=>route(new Request('https://admin.invalid/api/support/cells',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','x-vercel-forwarded-for':'203.0.113.1'},body:JSON.stringify(data)}));
  return {state,call};
