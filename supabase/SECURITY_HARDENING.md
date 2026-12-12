@@ -104,3 +104,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\81709\OneDrive
 続けてユーザーが本番の確認SQL結果を共有した。追加4処理の存在、匿名・authenticatedのRPC拒否、サービス権限のRPC許可、公開テーブルの書き込み権限剥奪、公開SELECT維持、内部SELECT拒否、privateのRLSはすべてtrue。`mfa_enabled` もtrue、`pv_rows` は0だった。検証環境と本番の確認、直前バックアップの照合がそろい、修正版アプリの配信条件を満たした。
 
 配信前のGitHub mainは `bcc879dcb36dc7a98d3bc8938399818c0ce2cefa` と一致し、公開用作業コピーはその子孫で追跡ファイルの未保存変更なし。未公開のメニュー等を含む通常開発ブランチではなく、セキュリティ修正と記録だけを含む `release/support-monitor` から通常のfast-forward pushで配信する。
+
+### セキュリティ修正版の本番配信
+
+2026-12-13、`e5b53e95dc09ff965a0e764bb96f358837bdce4b` を通常のfast-forward pushでGitHub mainへ反映。GitHubのVercelステータスとProduction配信 `8499123574` がともにsuccess、配信対象コミットも一致した。詳細は `https://vercel.com/appicels-projects/appicel/Ei2QjgvsbbaFuaRbQ65eJ1264Znv`。
+
+- 両公開ドメインの `/`、`/admin`、`/admin/security` で200。frame-ancestors、X-Frame-Options、nosniff、Referrer-Policy、Permissions-Policy、管理画面のnoindexを確認。
+- 管理セッション応答は二段階認証必須。未認証の照合・問い合わせ・セル・監視・MFA・旧削除APIの7経路はすべて401。support APIの応答はno-store。
+- 投稿者削除APIは異なるOriginで403、不足した入力で400/no-store。DB照会前に拒否されるリクエストだけを用い、本物のセルID・パスワードによる試行や削除はしていない。
+- 空き状況APIは両ドメインとも200/no-store。1024件の全座標と一意なスロットUUID、10件のJS/CSSアセット参照が両ドメインで一致。所有者Cookieなしの決済状況GETは200/none。
+- 実Chromeで両ドメインの390px/1440pxを確認。各1024セルを表示し、一般向けページに管理画面リンクなし。MFAログインフォームを表示、ページ例外0件。ブラウザによる更新リクエストは0件で、認証情報は入力していない。
+- 新しいデプロイ固有ホストの管理セッションAPIは、未認証でVercel SSOへ302。配信保護が維持されている。
+
+結果は `review-artifacts/security-hardening-production/deployment-status.json`、`deployment-evidence.json`、`browser-evidence.json`。続いて本人が管理画面のログイン・一覧表示・ログアウトまで正常と報告した。実際の本人セッションをエージェントが取得・コピーして確認したものではない。確認用の本番投稿・決済・セル削除は行っていない。
+
+### 既存画像の追加確認と残作業
+
+新規アップロードだけでなく以前の保存物も調査した。Storageの144オブジェクト（計136,118,726バイト）のうち143件はメタデータを読み取れた。残り1件は0バイトの `.emptyFolderPlaceholder` で、画像ではない。EXIFを持つ画像は30件、うち6件は向き補正が必要。XMP/IPTCは検出されなかった。EXIFの存在だけでGPS情報や位置情報の漏洩を確認したという意味ではなく、撮影情報の値も表示・記録していない。Storageオブジェクトは変更していない。
+
+既存画像向けの `scripts/clean-existing-image-metadata.cjs` を用意した。原本をGit・OneDrive外の `LocalAppData\Appicel\ImageMetadataBackups` 内に、Windows本人だけにアクセス権を付けて退避する。保存した原本と変換候補のSHA-256、向き・寸法・透明度、デコード後の画質を検証してから、対象だけを同じオブジェクトパスへ上書きする設計。ダミーJPEG/PNG/WebPの2件の試験は成功し、実画像は表示していない。
+
+原本退避を開始するコマンドは、自動承認審査によりプロセス起動前に拒否された。理由は、本番の実画像内容30件のローカル永続コピーについて、保存先・保持期間・保護方法を明示した承認が必要というもの。原本の保存・変換候補作成・本番画像の上書きは未実施。拒否を迂回する処理は行っていない。
+
+残作業は、原本30件を上記の本人限定フォルダーに今回の修正確認完了まで一時保存し、修正確認後に削除する条件について本人の承認を得ること。承認後に原本退避・候補検証・上書き・公開URLでの再確認へ進む。原本のローカル保存は暗号化を追加する方式ではなく、Windowsアクセス権による保護なので、保管中に本人アカウントが侵害された場合には内容を読まれるリスクがある。
