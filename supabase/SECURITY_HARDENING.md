@@ -90,3 +90,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\81709\OneDrive
 結果は `review-artifacts/security-hardening-production/backup-evidence.json`。復元実行は未試験で、Storage画像・動画の実体は対象外。全DB復元が必要ならバックアップ以降の注文・決済をStripeと照合する。この照合ではDB接続・復元・本番SQL適用・push・配信を行っていない。
 
 次は固定本番プロジェクト `vrtykwkzihmrqfgucewr` のSQL Editorへ、検証済みと同じ `SECURITY_HARDENING_APPLY.sql` 全文を適用する。その後、API確認と `SECURITY_HARDENING_VERIFY.sql` による実効権限確認を通してから修正版アプリを配信する。
+
+### 本番SQL適用後のAPI確認
+
+2026-12-13、ユーザーの本番SQL成功報告後に固定本番プロジェクト `vrtykwkzihmrqfgucewr` を読み取り確認した。追加4RPCが存在し、4個すべてで匿名実行が42501で拒否された。公開5テーブルの参照と、内部4テーブルの参照拒否も確認できた。本番には旧 `image_upload_logs` も存在し、参照が拒否されている。セッション状態判定RPCはサービス権限で正常に応答した。
+
+二段階認証は引き続き有効、復旧コード残り10個、保留中の登録なし。秘密や復旧コードを表示・復号・消費していない。公開2ドメインの盤面APIはそれぞれ200/no-store、1024件の一意なスロットを返した。結果は `review-artifacts/security-hardening-production/schema-evidence.json`、`mfa-preserved.json`、`post-sql-public-board.json`。
+
+実効権限とRLSの最終確認は、本番での `SECURITY_HARDENING_VERIFY.sql` の結果待ち。上記の確認で本番データ更新・認証変更・push・配信はしていない。確認SQLが期待値になってから修正版アプリを配信する。
