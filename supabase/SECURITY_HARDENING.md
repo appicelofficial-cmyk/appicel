@@ -76,3 +76,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\81709\OneDrive
 ```
 
 確認文字列の入力待ちになってから `BACKUP vrtykwkzihmrqfgucewr` を入力し、次の非表示入力で本番DBパスワードを入れる。実行後は新しい完了マーカー、目録、SHA-256を照合する。`-CheckInput` は固定のダミー値だけで入力経路を検査し、DBへ接続しない。
+
+### 本番適用直前バックアップの照合
+
+2026-12-13、ユーザーの成功報告後に新しい取得物を読み取り検証した。完了は **2026-12-13 02:15:54 JST**（2026-12-12T17:15:54.514Z）。保存先識別子は `2026-12-12T17-15-18-110Z-15ce4c03`。
+
+- 完了マーカーの本番プロジェクトID・固定ホスト・DB名が一致。
+- 非空の `database.dump` と `roles.sql` のSHA-256が保存値と一致。
+- PostgreSQL 17.11の `pg_restore --list` を再生成し、保存済み946行の目録とバイト単位で一致。MFA状態テーブルのTABLE DATAも目録に存在。
+- エラーログ0バイト。保存先ACLは継承を無効化し、現在のWindowsユーザーだけに1件の許可ルール。
+- 適用用一括SQLのLF版SHA-256は検証時と同じ `dfe82617f1d8860df0220e05b37ea495a8bdd36c78a878ed97caba76332b0a8b`。
+
+結果は `review-artifacts/security-hardening-production/backup-evidence.json`。復元実行は未試験で、Storage画像・動画の実体は対象外。全DB復元が必要ならバックアップ以降の注文・決済をStripeと照合する。この照合ではDB接続・復元・本番SQL適用・push・配信を行っていない。
+
+次は固定本番プロジェクト `vrtykwkzihmrqfgucewr` のSQL Editorへ、検証済みと同じ `SECURITY_HARDENING_APPLY.sql` 全文を適用する。その後、API確認と `SECURITY_HARDENING_VERIFY.sql` による実効権限確認を通してから修正版アプリを配信する。
