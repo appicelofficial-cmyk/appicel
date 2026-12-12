@@ -98,3 +98,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\81709\OneDrive
 二段階認証は引き続き有効、復旧コード残り10個、保留中の登録なし。秘密や復旧コードを表示・復号・消費していない。公開2ドメインの盤面APIはそれぞれ200/no-store、1024件の一意なスロットを返した。結果は `review-artifacts/security-hardening-production/schema-evidence.json`、`mfa-preserved.json`、`post-sql-public-board.json`。
 
 実効権限とRLSの最終確認は、本番での `SECURITY_HARDENING_VERIFY.sql` の結果待ち。上記の確認で本番データ更新・認証変更・push・配信はしていない。確認SQLが期待値になってから修正版アプリを配信する。
+
+### 本番の実効権限確認
+
+続けてユーザーが本番の確認SQL結果を共有した。追加4処理の存在、匿名・authenticatedのRPC拒否、サービス権限のRPC許可、公開テーブルの書き込み権限剥奪、公開SELECT維持、内部SELECT拒否、privateのRLSはすべてtrue。`mfa_enabled` もtrue、`pv_rows` は0だった。検証環境と本番の確認、直前バックアップの照合がそろい、修正版アプリの配信条件を満たした。
+
+配信前のGitHub mainは `bcc879dcb36dc7a98d3bc8938399818c0ce2cefa` と一致し、公開用作業コピーはその子孫で追跡ファイルの未保存変更なし。未公開のメニュー等を含む通常開発ブランチではなく、セキュリティ修正と記録だけを含む `release/support-monitor` から通常のfast-forward pushで配信する。
