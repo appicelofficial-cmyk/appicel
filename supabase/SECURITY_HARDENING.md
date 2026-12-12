@@ -62,3 +62,17 @@ node scripts/verify-security-schema.cjs --production 'C:\Users\81709\OneDrive\De
 旧 `image_upload_logs` は検証環境のサービス用スキーマ定義に存在せず、匿名参照も404/PGRST205だった。このテーブルは追加SQLでも存在する場合だけ権限を剥奪する設計で、初回の確認スクリプトがこの環境差を想定していなかった。任意の旧テーブルがない場合にだけ許容するようスクリプトを修正し、必須テーブルの欠落や内部データ参照の許可は引き続き失敗させる2件の回帰試験に合格した。修正後、検証環境の全APIチェックに合格した。
 
 SQL Editor画面で検証プロジェクトと適用成功表示を確認した。読み取り確認用に新しいクエリを開いたが、自動入力が反映されず、確認SQLは実行していない。テーブルのINSERT/UPDATE/DELETE/TRUNCATE等の実効権限とRLSの最終確認は、`SECURITY_HARDENING_VERIFY.sql` の結果待ち。画面上のクエリによるDB更新は行っていない。この確認後、新しい本番バックアップへ進む。
+
+### 本人による確認SQLの結果
+
+続けてユーザーが確認SQLの1行を共有した。`deletion_limit_present`、`pv_rpc_present`、`session_check_present`、`logout_revoke_present`、`rpc_browser_denied`、`rpc_service_allowed`、`public_table_writes_denied`、`public_reads_preserved`、`private_reads_denied`、`private_rls_enabled` はすべてtrue。`mfa_enabled` はfalse、`pv_rows` は15。MFA未登録の固定検証環境ではfalseが期待値。本番MFAが無効という意味ではない。実効権限とRLSの確認に合格し、次は新しい本番バックアップの取得・検証へ進む。本番SQL・push・配信は引き続き未実施。
+
+### 短いバックアップ開始コマンド
+
+`scripts/backup-before-security.ps1` に従来の非表示入力手順を保存した。固定本番の既存バックアップ処理のSHA-256と、必要ツール・CAの存在を確認してから入力を求める。パスワードは標準入力パイプで渡し、コマンド引数・保存ファイル・ログへは入れない。ACL用の子プロセスにはWindows PowerShell標準モジュールだけを指定し、OSの永続設定は変更しない。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\81709\OneDrive\ドキュメント\ChatGPT\Appicel\appicel-mobile-video\scripts\backup-before-security.ps1'
+```
+
+確認文字列の入力待ちになってから `BACKUP vrtykwkzihmrqfgucewr` を入力し、次の非表示入力で本番DBパスワードを入れる。実行後は新しい完了マーカー、目録、SHA-256を照合する。`-CheckInput` は固定のダミー値だけで入力経路を検査し、DBへ接続しない。
