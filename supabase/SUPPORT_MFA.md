@@ -49,3 +49,11 @@ RFC6238既知ベクトル、暗号文の改ざん/別プロジェクト/別ID拒
 今回のローカル結果：公開用差分で全体テスト230件（従来のWindows端末入力等の4補助試験を除外）とビルドが成功。二段階認証・復旧の実ハンドラ/実SQL画面試験が390px/1440pxで成功した。管理アプリの検索・削除確認・ネットワーク専用Service Worker、既存の決済照合と監視、および125注文・50案件を使う問い合わせ管理のブラウザ試験も同じ2サイズで成功。実行時依存関係のnpm auditは0件。導入時に見つかった既存の開発用cross-spawnのcriticalは許容バージョン範囲の更新で解消した。開発用typescript-eslint/minimatch系のmoderate 7件は残っており、実行時依存関係には含まれない。
 
 追加SQLのSHA-256は `BE6499ACD682708407FC279FE6F0A8C504499889C0BDA4B08D07EA40B8D3067D`。この記録時点でappicel-test/本番へのSQL適用、本番配信、実際の管理者による二段階認証登録は未実施。ローカルの架空資格情報による試験だけを行った。
+
+## appicel-test適用後の確認
+
+2026-12-13、ユーザーがappicel-testへのSQL適用成功を報告。固定テストプロジェクト `axvkqoehexqjfwapnfwt` で追加7RPCの存在と、7個すべての匿名実行が42501で拒否されることを確認した。管理者権限の状態取得は成功し、二段階認証は未設定だった。認証アプリの登録・秘密の発行・注文や決済の変更はしていない。結果は `review-artifacts/support-mfa-live/schema-evidence.json`。
+
+続けて既存の実DB結合スクリプトを使い、一時的なローカル管理者パスワードで実Chromeからログインし、新しい署名CookieとDB認証状態の組み合わせで既存Stripeテスト決済を照合できること、監視設定が検証環境と表示されること、ログアウト後に照合APIが401となることを確認した。ページ例外0件。認証試行カウンター以外は更新せず、一時パスワードを保存していない。プロセスは終了済み。結果は `review-artifacts/support-live/session-evidence.json`。
+
+公開GitHub mainは `306466ed52bf0f690978484395328186547319c8` のままで、二段階認証版は未配信。既知の旧デプロイ固有ホスト `appicel-cocbp1xse-appicels-projects.vercel.app/api/support/session` は410で応答し、旧APIは利用できなかった。全過去デプロイの保護設定を網羅して確認した結果ではない。通常の `appicel.com/admin` は307で `www.appicel.com/admin` へ転送する。本番SQL・配信前に、新しい手動バックアップを取得・照合する。
