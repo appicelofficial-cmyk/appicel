@@ -10,13 +10,13 @@ const source = ts.createSourceFile('page.tsx', fs.readFileSync('app/page.tsx', '
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const functions = [];
 function visit(node) {
-  if (ts.isFunctionDeclaration(node) && ['uploadCellImage', 'saveCell'].includes(node.name?.text)) {
+  if (ts.isFunctionDeclaration(node) && node.name?.text === 'saveCell') {
     functions.push(node.getText(source));
   }
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(functions.length, 2);
+assert.equal(functions.length, 1);
 const setters = ['setCreateCell', 'setTitle', 'setAuthor', 'setLinkType', 'setLinkUrl',
   'setDescription', 'setDeletePassword', 'setSelectedPlanId', 'setCommentsDisabled',
   'setImageFiles', 'setImagePreviews', 'setLinks', 'setCrop', 'setZoom', 'setCroppedAreaPixels'];
@@ -24,7 +24,7 @@ const dependencies = ['videoFile','videoChecking','videoDraftRef','uploadPostVid
   'title', 'author', 'description', 'imageFiles', 'imagePreviews', 'croppedAreaPixels',
   'links', 'validatePostLinks', 'getCroppedImage', 'deletePassword', 'getViewerId',
   'commentsDisabled', 'checkoutDraftRef','refreshCheckout','crypto', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
-dependencies.push('t','locale');
+dependencies.push('t','locale','uploadCellImage','readPostingResponse');
 const exportsUI = {};
 vm.runInNewContext(ts.transpileModule(`export function createSubmitter(context: any) {
   const { ${dependencies.join(',')} } = context;
@@ -64,6 +64,9 @@ function setup(planId, imageCount, failAt) {
     fetchCells: () => {}, fetchPvRanking: () => {},
   };
   for (const setter of setters) context[setter] = value => state.resets.push({ setter, value });
+  const imageUpload = require('./helpers/load-video-ts.cjs')({}, {fetch:context.fetch,Blob,File,FormData})('lib/image-upload-client.ts');
+  context.uploadCellImage = imageUpload.uploadCellImage;
+  context.readPostingResponse = imageUpload.readPostingResponse;
   return { save: exportsUI.createSubmitter(context), state, context, error };
 }
 

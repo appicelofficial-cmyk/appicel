@@ -19,6 +19,7 @@ import { cellPostingTime, cellPresentation } from "../lib/cell-presentation";
 import { startEditorSession } from "../lib/editor-session";
 import CellVideo from "./components/CellVideo";
 import SiteMenu from "./components/SiteMenu";
+import { uploadCellImage, readPostingResponse } from "../lib/image-upload-client";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
 import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
 import { supabase } from "../lib/supabase";
@@ -1114,41 +1115,6 @@ export default function Home() {
     setCreateCell({ x, y });
   }
 
-  async function uploadCellImage(
-    file: Blob | File,
-    fileName: string
-  ) {
-    const formData =
-      new FormData();
-
-    formData.append(
-      "file",
-      file,
-      fileName
-    );
-
-    const response =
-      await fetch(
-        "/api/upload-cell-image",
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-    const result =
-      await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error ||
-          "画像アップロードに失敗しました"
-     );
-    }
-
-    return result.url as string;
-  }
-  
   async function saveCell() {
     if (!createCell) return;
     if (savingCellRef.current || videoChecking) return;
@@ -1297,7 +1263,7 @@ export default function Home() {
         }
       );
 
-      const result = await response.json();
+      const result = await readPostingResponse(response, "投稿処理に失敗しました");
 
       if (!response.ok) {
         alert(t(result.error || "投稿に失敗しました"));
@@ -1308,7 +1274,7 @@ export default function Home() {
         if (result.code === "video_conflict") {
           checkoutDraftRef.current = null;
           videoDraftRef.current = videoFile ? {file:videoFile,requestId:crypto.randomUUID()} : null;
-          setVideoError(result.error);
+          setVideoError(result.error || "投稿処理に失敗しました");
         }
         if (response.status === 400) checkoutDraftRef.current = null;
         await refreshCheckout(); fetchCells();

@@ -1,3 +1,4 @@
+import { uploadCatalogRows } from "./i18n-upload-catalog";
 import { extraCatalogRows } from "./i18n-extra-catalog";
 import { navigationCatalogRows } from "./i18n-navigation-catalog";
 // App-authored interface text. Public posts are translated separately, never saved over originals.
@@ -139,4 +140,4 @@ export const catalogRows = [...baseRows.map(row=>{
  const extra=extras.get(row[0]);
  if(!extra||extra.length!==9)throw new Error(`Missing interface translations: ${row[0]}`);
  return [...row,...extra];
-}),...navigationCatalogRows];
+}),...navigationCatalogRows,...uploadCatalogRows];

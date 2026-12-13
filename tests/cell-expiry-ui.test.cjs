@@ -66,6 +66,7 @@ function render(overrides={}) {
       if(name==='./components/SiteMenu')return {default:()=>null};
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};
+      if(name==='../lib/image-upload-client')return {};
       if(name==='react')return react;
       if(name==='react/jsx-runtime')return jsx;
       if(name==='../lib/cell-expiry')return expiry;
