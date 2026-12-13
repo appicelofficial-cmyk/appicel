@@ -9,3 +9,11 @@
 自動テスト261件成功。本番用ビルド成功。追加モジュールのESLint成功。最終差分後の投稿・画像テスト12件成功。390pxの実Chromeで約5.6MBの合成JPEG（EXIF回転あり）2枚を選択し、3回の画像送信が全てmultipart込み4.5MB未満・画像3.5MB以下で決済画面まで到達。413および決済HTMLエラーを再現し、入力保持・再試行・同じ決済ID再利用・再アップロード抑制を確認。ページ例外0件。外部APIは全て試験データに置き換えており、本番投稿や実決済の完了を確認したものではない。
 
 証跡：review-artifacts/image-upload/evidence.json、test-results-image-upload-fix.txt、build-results-image-upload-fix.txt、lint-image-upload-fix.txt。公開前の8ファイルで既存秘密値の混入0。
+
+## 本番反映結果
+
+2026-12-13 21:12 JST、公開コミット 3d45e87ea529060d23c375f97be46da3d5862158、GitHub Production配信 8512251340 の success を確認。Vercel詳細：https://vercel.com/appicels-projects/appicel/2k9d3GgQWxUbN9quA9msns2gACSh 。両ドメインで画像自動調整と新しいエラー文を含む公開JSを確認し、JS/CSSアセットが一致。390px/1440pxで画面例外0件。
+
+投稿・決済と同じ受付判定を通る翻訳設定GETは両ドメイン200/no-storeで、メンテナンス停止ではないことを確認。空き状況APIは200/no-store、スロット1024とUUID一致、有効投稿・仮押さえ・編集権は各0。決済状況GETは200/none。管理者MFA必須を維持。ブラウザでGET/HEAD/OPTIONS以外を遮断し、書き込み要求0件。
+
+この本番検証で実投稿・画像アップロード・実決済は行っていない。証跡：review-artifacts/image-upload-production/evidence.json。利用者には入力を控えてから再読み込みし、同じ画像で再試行するよう案内する。
