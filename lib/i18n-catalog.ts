@@ -1,4 +1,5 @@
 import { extraCatalogRows } from "./i18n-extra-catalog";
+import { navigationCatalogRows } from "./i18n-navigation-catalog";
 // App-authored interface text. Public posts are translated separately, never saved over originals.
 // Columns: English, simplified Chinese, traditional Chinese, Korean, Spanish, French, German, Portuguese.
 const baseRows = `
@@ -134,8 +135,8 @@ MP4（H.264・AACまたは音声なし）、20MB以下・60秒以内・1本。�
 盤面に戻る|Back to the board|返回看板|返回看板|보드로 돌아가기|Volver al tablero|Retour au tableau|Zurück zum Spielfeld|Voltar ao painel
 `.trim().split("\n").map(line => line.split("|"));
 const extras = new Map(extraCatalogRows.map(row=>[row[0],row.slice(1)]));
-export const catalogRows = baseRows.map(row=>{
+export const catalogRows = [...baseRows.map(row=>{
  const extra=extras.get(row[0]);
  if(!extra||extra.length!==9)throw new Error(`Missing interface translations: ${row[0]}`);
  return [...row,...extra];
-});
+}),...navigationCatalogRows];

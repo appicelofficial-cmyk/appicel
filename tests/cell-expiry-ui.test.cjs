@@ -44,7 +44,7 @@ function render(overrides={}) {
     removeEventListener:event=>listeners.delete(event)};
   const supabase={from:table=>{
     const query={};
-    for(const method of ['select','gt','gte']) query[method]=(...args)=>{
+    for(const method of ['select','gt','gte','lte','order','range']) query[method]=(...args)=>{
       queries.push({table,method,args});return query;
     };
     // No delete/write methods: accidental browser mutations fail this harness.
@@ -63,6 +63,7 @@ function render(overrides={}) {
     require:name=>{
       if(name==='../lib/language-client')return {useLanguage:()=>({locale:context.locale||'ja',t:(s,v)=>i18n.translateUi(context.locale||'ja',s,v)}),LanguageSelector:()=>null,TranslationNotice:()=>null,PublicText:()=>null};
       if(name==='./components/CellVideo')return {default:()=>null};
+      if(name==='./components/SiteMenu')return {default:()=>null};
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};
       if(name==='react')return react;
@@ -133,28 +134,38 @@ test('UTC wall timestamps and explicit offsets expire at the same instant',()=>{
   for(const value of [null,undefined,'','invalid'])assert.equal(expiry.isActiveCell({expires_at:value},now),false);
 });
 
-test('full page excludes expired board images, details, notice and ranking without deleting DB rows',()=>{
+test('full page excludes expired images, details and notice, and has no separate ranking panel',()=>{
   const result=render({selectedCell:expired,cellNotice:'EXPIRED_NOTICE',cellNoticeCell:expired});
   const all=nodes(result.tree);
   assert.equal(all.some(node=>node.type==='img' && node.props.src==='expired.png'),false);
   assert.equal(all.some(node=>node.type==='img' && node.props.src==='active.png'),true);
   assert.doesNotMatch(texts(result.tree),/EXPIRED_TITLE|EXPIRED_NOTICE/);
-  assert.match(texts(result.tree),/ACTIVE_TITLE/);
+  assert.equal(all.some(node=>node.props['data-testid']==='board-ranking'),false);
   const close=result.effects.find(fn=>fn.toString().includes('setCommentBody'));
   close();assert.equal(result.changes.selectedCell,null);
   assert.deepEqual(Array.from(result.changes.comments),[]);
 });
 
-test('expiry tick closes active details, removes ranking and promotes the next item into TOP20',()=>{
+test('expiry tick closes details and PV browsing retains posts beyond the former TOP20',()=>{
   const live=render({selectedCell:active});
   assert.equal(nodes(live.tree).some(node=>node.props.className?.includes('fixed inset-0')),true);
-  const ranking=Array.from({length:21},(_,index)=>({cell:{...active,id:`rank-${index}`,title:`RANK_${index}`},count:21-index}));
-  ranking[0].cell=expired;
-  const result=render({nowTime:now+1000,selectedCell:active,pvRanking:ranking.map((item,index)=>index===0?item:
-    {...item,cell:{...item.cell,expires_at:'2026-10-31T00:00:00Z'}})});
+  const ranking=Array.from({length:21},(_,index)=>({cell:{...active,id:`rank-${index}`,x:index,y:0,title:`RANK_${index}`,expires_at:'2026-10-31T00:00:00Z'},count:21-index}));
+  const result=render({oneHandMode:true,mobileViewport:true,oneHandSort:'pv',nowTime:now+1000,selectedCell:active,cells:[expired,...ranking.map(r=>r.cell)],pvRanking:ranking});
   assert.equal(nodes(result.tree).some(node=>node.props.className?.includes('fixed inset-0')),false);
-  assert.match(texts(result.tree),/RANK_20/);
+  const coordinates=nodes(result.tree).filter(n=>n.props['data-cell']).map(n=>n.props['data-cell']);
+  assert.deepEqual(coordinates.slice(0,21),ranking.map(r=>r.cell.x+',0'));
   assert.doesNotMatch(texts(result.tree),/EXPIRED_TITLE/);
+});
+
+test('PV order uses counts then newest posts, excludes expired cells and preserves coordinate actions',async()=>{
+ const newer={...active,id:'newer',x:20,y:20,created_at:'2026-10-30T11:59:00Z',expires_at:'2030-01-01T00:00:00Z'},
+  older={...active,id:'older',x:4,y:0,created_at:'2026-10-30T10:00:00Z',expires_at:'2030-01-01T00:00:00Z'},
+  zero={...active,id:'zero',x:8,y:0,created_at:'2026-10-30T11:59:30Z',expires_at:'2030-01-01T00:00:00Z'};
+ const result=render({oneHandMode:true,mobileViewport:true,oneHandSort:'pv',cells:[newer,older,zero,expired],pvRanking:[{cell:newer,count:3},{cell:older,count:3},{cell:expired,count:100}]});
+ const ordered=nodes(result.tree).filter(n=>n.props['data-cell']);
+ assert.deepEqual(ordered.slice(0,4).map(n=>n.props['data-cell']),['20,20','4,0','8,0','0,0']);
+ await ordered[1].props.onClick();assert.equal(result.changes.selectedCell.id,'older');
+ assert.equal(nodes(result.tree).filter(n=>n.props['data-testid']==='cell-pv').length,3);
 });
 
 test('expired coordinate opens the create form even when an expired row remains in state',async()=>{

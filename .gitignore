@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-lan/
 /.display-monitor-state/
 /.next-support/
 /out/

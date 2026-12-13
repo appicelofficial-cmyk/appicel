@@ -14,6 +14,8 @@ GitHubの定期実行設定は有効。確認時点で実測した成功は初�
 
 管理画面にログインすると、上部の「問い合わせ・返金対応の手順」から受付・検索・決済/掲載確認・障害記録・返金履歴・判断・保存/Stripe対応の7手順と判断の目安をいつでも開ける。手順の開閉では検索入力や照合結果を保持する。印刷時には案内を除外する。
 
+2026-12-11、コミット `4cff8eb8cc7539b5f77ef2facdc3da2dfb5e84b5` をmainへ反映し、Vercelのsuccessを確認した（詳細 https://vercel.com/appicels-projects/appicel/4rJBDtFaNz5gTAY3cKp1zssWAhVK ）。ビルド、メールなしID照合を含む3テスト、390px/1440pxの実ブラウザ確認が成功。認証済みの本番管理画面でも手順を展開し、7手順・判断表・Google Pay等の照合案内の表示を確認した。顧客検索・決済・返金・DB変更は実行していない。
+
 Google Payなどでも、決済と注文の紐付けは `client_reference_id` と `metadata.orderId` によって行い、メールを照合キーの必須条件としていない。Stripeにメールがあればそのメールで検索し、メールがない/不明ならStripeのpi_決済ID・cs_セッションID・Appicel注文番号で検索する。すべて不明な場合、Stripeで日時・金額から候補を探して領収書や投稿タイトル等と照合する。ウォレットの取引番号をそのままStripe IDとして使えるとは限らず、日時・金額だけで本人と断定しない。Google Payの実決済は今回行っておらず、メールがnullのセッションで3種類のID検索と照合が成功することをローカルテストで確認した。Stripe公式資料： https://docs.stripe.com/google-pay?platform=web 、 https://docs.stripe.com/api/checkout/sessions/object 。
 
 問い合わせメールには、決済に使用したメールアドレス、決済した日、金額、投稿タイトル、表示されなかったおおよその日時を記載してもらう。決済IDや領収書、画像があれば任意で添付してもらう。カード番号・CVC・パスワードは受け取らない。
@@ -72,6 +74,10 @@ GitHubの公開リポジトリの標準ランナーを使うため、新しい�
 実DBの再点検は `node scripts/verify-support-live.cjs <appicel-test設定JSONのパス>`（読み取りのみ）。画面と認証の結合確認は `node scripts/verify-support-session-live.cjs <同パス>`（ログイン試行カウンターのみ更新）。後者は127.0.0.1:3243と専用の `.next-support` を使用し、確認後に終了する。設定ファイル内のキー値・顧客メール・決済番号・認証Cookieをログやレポートに出力しない。
 
 ## 本番適用前のバックアップ取得
+
+公開状況の追記（2026-12-10）：本番SQLはユーザーが適用成功を報告し、本番のData APIで専用トークン必須（監視対象RPC 400/P0001）と匿名の注文照合拒否（401/42501）を確認した。監視・照合だけを本番基準 `b2041e16` から分けた `release/support-monitor` を作り、210件のテスト・ビルド・スマホ/PC画面と監視の異常/復旧確認後、コミット `d728dc9add90d16ebde430ff813b21acc2f44bed` を通常のfast-forward pushでmainへ反映した。公開用チェックアウトは `C:\Users\81709\.codex\worktrees\support-monitor\appicel`。元の作業場所には未公開のメニュー・規約の下書き・PV順切替・言語選択修正等を保持している。
+
+GitHubのProduction配信記録は `8443808664`、Vercelの指定コミットの状態はsuccess、詳細URLは https://vercel.com/appicels-projects/appicel/AdKGWXrgNkr3Hiav3gk4MWSA7tHv 。両本番ドメインで盤面1024セル・監視バージョン属性1・ページ例外0・管理画面のnoindexとログイン欄を確認した。セッション確認APIは200/no-store privateで管理キー設定済み・未ログイン、匿名検索と初期設定取得は401。実顧客情報の検索・ログイン・投稿・決済・返金は行っていない。次は運営者が https://www.appicel.com/support に保存した専用パスワードでログインし、監視接続情報を発行してGitHubの3Secretと有効化Variableを設定する。自動監視はまだ開始していない。
 
 取得結果：2026-12-10 23:17:06 JST（14:17:06 UTC）に新しい手動バックアップが完了。保存先の識別子は `2026-12-10T14-16-31-478Z-58c14313`。`COMPLETED.json` の本番ID・固定ホスト・DB名が一致し、`database.dump` と `roles.sql` の非空およびSHA-256一致を確認した。`pg_restore --list` の再生成結果は保存済み目録811行とバイト単位で一致した。ユーザーのPowerShell末尾に出たエラーはMarkdownの閉じフェンスをコマンドとして貼り付けたことによるもので、バックアップ完了後のエラーだった。取得の再実行は不要。復元実行は未試験、Storage実体は含まれない。この時点で本番SQL適用・配信・監視有効化は未実施。
 

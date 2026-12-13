@@ -21,11 +21,16 @@ export function LanguageProvider({children}:{children:ReactNode}){
  function setLocale(value:Locale){if(!isLocale(value))return;localeRef.current=value;updateLocale(value);setOriginal(false);setFailed(false);try{localStorage.setItem("appicel_language",value);}catch{}}
  return <Context.Provider value={{locale,ready,t:translateRef.current,setLocale,available,original,setOriginal,failed,reportFailure:()=>setFailed(true),revision,retry:()=>{setOriginal(false);setFailed(false);setRevision(r=>r+1);}}}>{children}</Context.Provider>;
 }
-export function LanguageSelector(){
+export function LanguageSelector({compact=false}:{compact?:boolean}={}){
  const {locale,t,setLocale}=useLanguage();
+ if(compact)return <label title={LANGUAGES.find(l=>l.code===locale)?.label} className="relative inline-flex h-11 w-[72px] items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 text-xs text-white focus-within:ring-2 focus-within:ring-white">
+  <span aria-hidden="true">🌐</span><span aria-hidden="true">{locale==="zh-Hans"?"简":locale==="zh-Hant"?"繁":locale.toUpperCase()}</span>
+  <select aria-label={t("言語")} value={locale} onChange={e=>{if(isLocale(e.target.value))setLocale(e.target.value);}} style={{colorScheme:"dark",backgroundColor:"#18181b",color:"#f4f4f5"}} className="absolute -inset-px h-11 w-[72px] cursor-pointer opacity-0">
+   {LANGUAGES.map(l=><option key={l.code} value={l.code} lang={l.code} style={{backgroundColor:"#18181b",color:"#f4f4f5"}}>{l.label}</option>)}
+  </select></label>;
  return <label className="flex items-center gap-1 text-sm"><span aria-hidden="true">🌐</span><span className="sr-only">{t("言語")}</span>
-  <select aria-label={t("言語")} value={locale} onChange={e=>{if(isLocale(e.target.value))setLocale(e.target.value);}} className="max-w-[40vw] rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-2 text-white">
-   {LANGUAGES.map(l=><option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}
+  <select aria-label={t("言語")} value={locale} onChange={e=>{if(isLocale(e.target.value))setLocale(e.target.value);}} style={{colorScheme:"dark",backgroundColor:"#18181b",color:"#f4f4f5"}} className="max-w-[40vw] rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-2 text-white">
+   {LANGUAGES.map(l=><option key={l.code} value={l.code} lang={l.code} style={{backgroundColor:"#18181b",color:"#f4f4f5"}}>{l.label}</option>)}
   </select></label>;
 }
 export function TranslationNotice(){
