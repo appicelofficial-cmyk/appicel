@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const loader=require('./helpers/load-video-ts.cjs');
 const {PGlite}=require('../node_modules/.cache/reservation-db-test/node_modules/@electric-sql/pglite');
-async function database(){const db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role;');await db.exec(fs.readFileSync('supabase/migrations/202612150001_site_announcement.sql','utf8'));const call=async(name,args=[])=>(await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args)).rows[0].r;return {db,call};}
+async function database(){const db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role;');const installer=fs.readFileSync('supabase/INSTALL_SITE_ANNOUNCEMENT.sql','utf8');assert(installer.includes(fs.readFileSync('supabase/migrations/202612150001_site_announcement.sql','utf8')));assert(installer.endsWith(fs.readFileSync('supabase/inspect_site_announcement.sql','utf8')));await db.exec(installer);const call=async(name,args=[])=>(await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args)).rows[0].r;return {db,call};}
 test('announcement tables are private with RLS; only service can execute RPCs',async()=>{
  const {db}=await database();try{
   const checked=(await db.query(fs.readFileSync('supabase/inspect_site_announcement.sql','utf8'))).rows[0];for(const key of ['tables_present','private_rls_enabled','direct_table_access_denied','rpcs_present','browser_rpc_denied','service_rpc_allowed','public_visibility_matches'])assert.equal(checked[key],true,key);assert.equal(checked.current_version,0);assert.equal(checked.currently_enabled,false);

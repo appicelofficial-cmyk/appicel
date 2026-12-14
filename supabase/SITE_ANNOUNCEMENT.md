@@ -10,7 +10,7 @@
 
 ## テスト用DBへの追加
 
-接続先は appicel-test（axvkqoehexqjfwapnfwt）。SQL Editorで migrations/202612150001_site_announcement.sql を一度実行し、次に inspect_site_announcement.sql を実行する。7つの確認項目がtrue、初期状態はcurrent_version=0、currently_enabled=falseが期待値。本文/資格情報は検査SQLの結果に含めない。
+接続先は appicel-test（axvkqoehexqjfwapnfwt）。SQL Editorで INSTALL_SITE_ANNOUNCEMENT.sql の全文を一度実行する。適用と確認を一括で行うファイルで、内容は migrations/202612150001_site_announcement.sql と inspect_site_announcement.sql を合わせたもの。7つの確認項目がtrue、初期状態はcurrent_version=0、currently_enabled=falseが期待値。本文/資格情報は検査SQLの結果に含めない。
 
 SQLはprivateの新規テーブル2つとservice_role専用RPC3つを追加する。RLSを明示的に有効にし、anon/authenticatedにはRPC実行を許可しない。service_roleもテーブルの直接アクセスを持たず、サーバーからRPCを使う。既存の投稿/決済/MFAのテーブルや関数は変更しない。
 
