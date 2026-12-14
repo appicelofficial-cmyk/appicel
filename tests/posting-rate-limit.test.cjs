@@ -262,3 +262,15 @@ test('new posting credentials require 12 characters and persist only the slow ha
   assert.doesNotMatch(JSON.stringify(good.state.passwordArgs),/long-test-password/);
  }
 });
+
+
+test('free and paid APIs persist full multilingual limits and reject over-limit text before limiter, DB or Stripe',async()=>{
+ for(const [scope,planId,max] of [['create-cell','normal_free_1d',1000],['create-checkout-session','normal_1d',1000],['create-checkout-session','premium_1d',2500]]){
+  const fields={...valid,planId,title:'題'.repeat(60),author:'名'.repeat(40),description:'文'.repeat(max)};
+  const accepted=setup(),r=await accepted.post(scope,fields);assert.equal(r.status,200);
+  const saved=accepted.state.writes.find(w=>w.table===(scope==='create-cell'?'cells':'pending_cell_orders')).args[0][0];const payload=scope==='create-cell'?saved:saved.cell_payload;assert.equal(payload.title,fields.title);assert.equal(payload.author,fields.author);assert.equal(payload.description,fields.description);
+  for(const input of [{...fields,title:fields.title+'あ'},{...fields,author:fields.author+'あ'},{...fields,description:fields.description+'あ'},{...fields,title:{}},{...fields,description:'a'+'\u0301'.repeat(max===2500?11000:5000)}]){
+   const rejected=setup(),response=await rejected.post(scope,input);assert.equal(response.status,400);assert.equal(rejected.state.events.length,0);assert.equal(rejected.state.writes.length,0);assert.equal(rejected.state.sessions.length,0);
+  }
+ }
+});

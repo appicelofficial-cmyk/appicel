@@ -75,6 +75,7 @@ function render(overrides={}) {
       if(name==='../lib/cell-presentation') {const e={};vm.runInNewContext(compile(fs.readFileSync('lib/cell-presentation.ts','utf8')),{exports:e,require:()=>expiry});return e;}
       if(name==='../lib/editor-session') {const e={};vm.runInNewContext(compile(fs.readFileSync('lib/editor-session.ts','utf8')),{exports:e});return e;}
       if(name==='../lib/supabase')return {supabase};
+      if(name==='../lib/post-text')return require('./helpers/load-video-ts.cjs')()('lib/post-text.ts');
       if(name==='../lib/post-links')return {};
       if(name.startsWith('react-icons/') || name==='react-easy-crop')return new Proxy({}, {get:()=>()=>null});
       throw Error(`Unexpected import: ${name}`);

@@ -12,6 +12,7 @@ import {
 } from "react-icons/fa6";
 import { SiLine } from "react-icons/si";
 import Cropper from "react-easy-crop";
+import { POST_TEXT_LIMITS, analyzePostText, validatePostText } from "../lib/post-text";
 import { POST_LINK_ERROR, postLinkHref, validatePostLink, validatePostLinks } from "../lib/post-links";
 import { Availability, boardCounts, clampBoardPosition, liveCoordinates, observeBoardViewport, parseAvailability } from "../lib/board";
 import { cellExpiryTime, isActiveCell } from "../lib/cell-expiry";
@@ -34,49 +35,49 @@ const PLANS = {
   normal_free_1d: {
     label: "リリース記念：通常1日無料",
     priceText: "無料",
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
   normal_1d: {
     label: "通常1日",
     priceText: "100円",
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
   normal_7d: {
     label: "通常7日",
     priceText: "600円",
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
   normal_30d: {
     label: "通常30日",
     priceText: "2,500円",
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
   premium_1d: {
     label: "プレミアム1日",
     priceText: "250円",
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
   premium_7d: {
     label: "プレミアム7日",
     priceText: "1,500円",
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
   premium_30d: {
     label: "プレミアム30日",
     priceText: "6,000円",
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
@@ -1128,16 +1129,9 @@ export default function Home() {
       const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
       const isFreePlan = selectedPlanId === "normal_free_1d";
 
-      const finalTitle = title.trim();
-      const finalAuthor = author.trim() || "名無し";
-      const finalDescription = description
-        .trim()
-        .slice(0, currentPlan.descriptionMax);
-
-      if (!finalTitle) {
-        alert(t("タイトルを入力してください"));
-        return;
-      }
+      const checkedText = validatePostText({title,author,description},selectedPlanId.startsWith("premium_"));
+      if (!checkedText.ok) { alert(t(checkedText.error)); return; }
+      const {title:finalTitle,author:finalAuthor,description:finalDescription} = checkedText.values;
 
       if (imageFiles.length === 0 || !imagePreviews[0] || !croppedAreaPixels) {
         alert(t("画像を選択してください"));
@@ -1438,6 +1432,7 @@ export default function Home() {
       dragRef.current.lastY = position.y;
     }
   }
+  const postText = analyzePostText({title,author,description},selectedPlanId.startsWith("premium_"));
   const counts = availability ? boardCounts(availability, nowTime) : null;
   const activeHolds = availability && counts ? liveCoordinates(availability.holds, counts.dbNow) : [];
   const activeEditors = availability && counts ? liveCoordinates(availability.editors || [], counts.dbNow) : [];
@@ -1637,11 +1632,11 @@ export default function Home() {
               </p>
             </div>
             
-            <h2 className="text-2xl font-bold mb-2"><PublicText item={{kind:"cell",id:String(selectedCell.id),field:"title"}}>{selectedCell.title}</PublicText></h2>
+            <h2 className="text-2xl font-bold mb-2 break-words [overflow-wrap:anywhere]"><PublicText item={{kind:"cell",id:String(selectedCell.id),field:"title"}}>{selectedCell.title}</PublicText></h2>
             <TranslationNotice />
 
             {selectedCell.author && (
-              <p className="text-sm text-gray-400 mb-4">{t("投稿者：")}{selectedCell.author === "名無し" ? t("名無し") : selectedCell.author}
+              <p className="text-sm text-gray-400 mb-4 break-words [overflow-wrap:anywhere]">{t("投稿者：")}{selectedCell.author === "名無し" ? t("名無し") : selectedCell.author}
               </p>
             )}
 
@@ -1858,7 +1853,7 @@ export default function Home() {
             </div>
           )}
 
-            <p className="text-gray-300 whitespace-pre-wrap mb-6">
+            <p className="text-gray-300 whitespace-pre-wrap mb-6 break-words [overflow-wrap:anywhere]">
               <PublicText item={{kind:"cell",id:String(selectedCell.id),field:"description"}}>{selectedCell.description || ""}</PublicText>
             </p>
             
@@ -1881,7 +1876,7 @@ export default function Home() {
                       {comment.author && comment.author !== "名無し" ? comment.author : t("名無し")}
                     </div>
 
-                    <div className="text-sm whitespace-pre-wrap">
+                    <div className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                       <PublicText item={{kind:"comment",id:String(comment.id),field:"body"}}>{comment.body}</PublicText>
                     </div>
                   </div>
@@ -1974,7 +1969,6 @@ export default function Home() {
                 const nextPlan = PLANS[nextPlanId];
 
                 setSelectedPlanId(nextPlanId);
-                setDescription((prev) => prev.slice(0, nextPlan.descriptionMax));
                 setLinks((prev) => prev.slice(0, nextPlan.linkMax));
                 setImageFiles((prev) => prev.slice(0, nextPlan.imageMax));
                 setImagePreviews((prev) => prev.slice(0, nextPlan.imageMax));
@@ -2033,18 +2027,22 @@ export default function Home() {
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              maxLength={15}
-              placeholder={t("タイトル（15文字まで・必須）")}
+              aria-describedby="post-title-count"
+              aria-invalid={(postText.counts.title ?? 0) > postText.limits.title || undefined}
+              placeholder={t("タイトル（{count}文字まで・必須）",{count:POST_TEXT_LIMITS.title})}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
+            <p id="post-title-count" data-testid="post-title-count" aria-live="polite" className={`-mt-2 mb-3 text-end text-xs ${(postText.counts.title ?? 0) > postText.limits.title ? "text-red-400" : "text-zinc-400"}`}>{t("{used}/{limit}文字",{used:postText.counts.title ?? "—",limit:postText.limits.title})}</p>
 
             <input
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
-              maxLength={10}
-              placeholder={t("投稿者名（10文字まで・空欄なら名無し）")}
+              aria-describedby="post-author-count"
+              aria-invalid={(postText.counts.author ?? 0) > postText.limits.author || undefined}
+              placeholder={t("投稿者名（{count}文字まで・空欄なら名無し）",{count:POST_TEXT_LIMITS.author})}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
+            <p id="post-author-count" data-testid="post-author-count" aria-live="polite" className={`-mt-2 mb-3 text-end text-xs ${(postText.counts.author ?? 0) > postText.limits.author ? "text-red-400" : "text-zinc-400"}`}>{t("{used}/{limit}文字",{used:postText.counts.author ?? "—",limit:postText.limits.author})}</p>
 
             <div className="mb-3">
               <p className="text-sm font-bold mb-2">
@@ -2108,14 +2106,15 @@ export default function Home() {
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              maxLength={
-                PLANS[selectedPlanId as keyof typeof PLANS].descriptionMax
-              }
+              aria-describedby="post-body-count post-text-error"
+              aria-invalid={Boolean(postText.error) || undefined}
               placeholder={t(`本文（${
                 PLANS[selectedPlanId as keyof typeof PLANS].descriptionMax
               }文字まで）`)}
               className="w-full p-2 mb-3 bg-zinc-800 text-white placeholder-gray-400 rounded"
             />
+            <p id="post-body-count" data-testid="post-body-count" aria-live="polite" className={`-mt-2 mb-3 text-end text-xs ${(postText.counts.description ?? 0) > postText.limits.description ? "text-red-400" : "text-zinc-400"}`}>{t("{used}/{limit}文字",{used:postText.counts.description ?? "—",limit:postText.limits.description})}</p>
+            <p id="post-text-error" role={postText.error ? "alert" : undefined} className="mb-3 text-sm text-red-400">{postText.error ? t(postText.error) : ""}</p>
 
             <input
               type="password"

@@ -1,3 +1,4 @@
+import { postTextCatalogRows } from "./i18n-post-text-catalog";
 import { uploadCatalogRows } from "./i18n-upload-catalog";
 import { extraCatalogRows } from "./i18n-extra-catalog";
 import { navigationCatalogRows } from "./i18n-navigation-catalog";
@@ -53,8 +54,8 @@ const baseRows = `
 動画を変更|Change video|更换视频|更換影片|동영상 변경|Cambiar vídeo|Changer la vidéo|Video ändern|Alterar vídeo
 動画を取り外す|Remove video|移除视频|移除影片|동영상 제거|Quitar vídeo|Retirer la vidéo|Video entfernen|Remover vídeo
 動画情報を確認中…|Checking video…|正在检查视频…|正在檢查影片…|동영상 확인 중…|Comprobando vídeo…|Vérification de la vidéo…|Video wird geprüft…|Verificando vídeo…
-タイトル（15文字まで・必須）|Title (required; up to 15 characters)|标题（必填，最多15字）|標題（必填，最多15字）|제목 (필수, 최대 15자)|Título (obligatorio; hasta 15 caracteres)|Titre (obligatoire ; 15 caractères max.)|Titel (erforderlich; max. 15 Zeichen)|Título (obrigatório; até 15 caracteres)
-投稿者名（10文字まで・空欄なら名無し）|Author (up to 10 characters; blank for anonymous)|发布者名字（最多10字，留空则匿名）|發文者名字（最多10字，留空則匿名）|작성자 (최대 10자, 비우면 익명)|Autor (hasta 10 caracteres; vacío para anónimo)|Auteur (10 caractères max. ; vide pour anonyme)|Verfasser (max. 10 Zeichen; leer für anonym)|Autor (até 10 caracteres; vazio para anônimo)
+タイトル（{count}文字まで・必須）|Title (required; up to {count} characters)|标题（必填，最多{count}字）|標題（必填，最多{count}字）|제목 (필수, 최대 {count}자)|Título (obligatorio; hasta {count} caracteres)|Titre (obligatoire ; {count} caractères max.)|Titel (erforderlich; max. {count} Zeichen)|Título (obrigatório; até {count} caracteres)
+投稿者名（{count}文字まで・空欄なら名無し）|Author (up to {count} characters; blank for anonymous)|发布者名字（最多{count}字，留空则匿名）|發文者名字（最多{count}字，留空則匿名）|작성자 (최대 {count}자, 비우면 익명)|Autor (hasta {count} caracteres; vacío para anónimo)|Auteur ({count} caractères max. ; vide pour anonyme)|Verfasser (max. {count} Zeichen; leer für anonym)|Autor (até {count} caracteres; vazio para anônimo)
 リンク（最大{count}個）|Links (up to {count})|链接（最多{count}个）|連結（最多{count}個）|링크 (최대 {count}개)|Enlaces (hasta {count})|Liens ({count} max.)|Links (max. {count})|Links (até {count})
 リンクは最大{count}個までです|Use up to {count} links.|最多添加{count}个链接。|最多新增{count}個連結。|링크는 최대 {count}개까지입니다.|Usa hasta {count} enlaces.|Utilisez {count} liens maximum.|Verwende höchstens {count} Links.|Use até {count} links.
 削除|Remove|删除|刪除|삭제|Eliminar|Supprimer|Entfernen|Remover
@@ -140,4 +141,4 @@ export const catalogRows = [...baseRows.map(row=>{
  const extra=extras.get(row[0]);
  if(!extra||extra.length!==9)throw new Error(`Missing interface translations: ${row[0]}`);
  return [...row,...extra];
-}),...navigationCatalogRows,...uploadCatalogRows];
+}),...navigationCatalogRows,...uploadCatalogRows,...postTextCatalogRows];

@@ -38,12 +38,12 @@ async function main(){
    });
    try{
     await page.goto(origin);await page.locator('[data-testid="board-viewport"][aria-busy="false"]').waitFor();await page.locator('[data-cell="0,0"]').click();await page.getByRole('heading',{name:'新規投稿',exact:true}).waitFor();
-    await page.locator('select').filter({has:page.locator('option[value="normal_1d"]')}).selectOption('normal_1d');await page.getByPlaceholder('タイトル（15文字まで・必須）').fill('UPLOAD FIXTURE');
+    await page.locator('select').filter({has:page.locator('option[value="normal_1d"]')}).selectOption('normal_1d');await page.getByPlaceholder('タイトル（60文字まで・必須）').fill('UPLOAD FIXTURE');
     for(let n=0;n<2;n++)await page.locator('input[type="file"][accept="image/*"]').nth(n).setInputFiles({name:'synthetic-large-'+n+'.jpg',mimeType:'image/jpeg',buffer:fixture});
     await page.getByRole('button',{name:'決済へ進む',exact:true}).click();
     if(scenario!=='success'){
      await page.getByRole('button',{name:'決済へ進む',exact:true}).waitFor();assert.equal(alerts.length,1);assert.doesNotMatch(alerts[0],/Unexpected|Request Entity|private gateway/);assert.match(alerts[0],scenario==='image413'?/送信データが大きすぎます/:/投稿処理に失敗しました/);
-     assert.equal(await page.getByPlaceholder('タイトル（15文字まで・必須）').inputValue(),'UPLOAD FIXTURE');await page.screenshot({path:path.join(output,scenario+'-retry.png')});
+     assert.equal(await page.getByPlaceholder('タイトル（60文字まで・必須）').inputValue(),'UPLOAD FIXTURE');await page.screenshot({path:path.join(output,scenario+'-retry.png')});
      await page.getByRole('button',{name:'決済へ進む',exact:true}).click();
     }
     await page.waitForURL(origin+'/fixture-checkout');assert.deepEqual(errors,[]);

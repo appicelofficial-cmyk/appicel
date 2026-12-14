@@ -70,8 +70,8 @@ async function main(){
     await h.page.locator('[data-cell="1,0"]').click();await h.page.getByRole('heading',{name:t('新規投稿'),exact:true}).waitFor();
     await h.page.locator('select').filter({has:h.page.locator('option[value="premium_1d"]')}).selectOption('premium_1d');
     await h.page.getByText(t('動画（任意）'),{exact:true}).waitFor();
-    await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).fill('');
-    assert.equal(await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).evaluate(e=>getComputedStyle(e).direction),rtl?'rtl':'ltr');
+    await h.page.getByPlaceholder(t('タイトル（60文字まで・必須）')).fill('');
+    assert.equal(await h.page.getByPlaceholder(t('タイトル（60文字まで・必須）')).evaluate(e=>getComputedStyle(e).direction),rtl?'rtl':'ltr');
     assert.equal(await h.page.getByPlaceholder(t('リンクURL')).getAttribute('dir'),'ltr');
     const dialog=h.page.waitForEvent('dialog'),click=h.page.getByRole('button',{name:t('決済へ進む'),exact:true}).click();const d=await dialog;assert.equal(d.message(),t('タイトルを入力してください'));await d.dismiss();await click;
     if(['en','ar','fa'].includes(code))await h.page.screenshot({path:path.join(output,'form-'+code+'.png')});
@@ -80,10 +80,10 @@ async function main(){
    }
    await h.page.locator('[data-cell="1,0"]').click();
    const lastLocale=LANGUAGES.at(-1).code;
-   await h.page.getByPlaceholder(translateUi(lastLocale,'タイトル（15文字まで・必須）')).fill('保持する下書き');
-   await h.page.getByPlaceholder(translateUi(lastLocale,'本文（{count}文字まで）',{count:200})).fill('送信しない下書き本文');
+   await h.page.getByPlaceholder(translateUi(lastLocale,'タイトル（60文字まで・必須）')).fill('保持する下書き');
+   await h.page.getByPlaceholder(translateUi(lastLocale,'本文（{count}文字まで）',{count:1000})).fill('送信しない下書き本文');
    await h.page.getByRole('combobox',{name:translateUi(lastLocale,'言語'),exact:true}).last().selectOption('de');
-   assert.equal(await h.page.getByPlaceholder(translateUi('de','タイトル（15文字まで・必須）')).inputValue(),'保持する下書き');
+   assert.equal(await h.page.getByPlaceholder(translateUi('de','タイトル（60文字まで・必須）')).inputValue(),'保持する下書き');
    assert.equal(JSON.stringify(h.requests).includes('下書き'),false);
    await h.page.getByRole('button',{name:'×',exact:true}).click();await h.page.reload();await h.page.locator('html[lang="de"]').waitFor();
    assert.equal(await h.page.locator('main').getAttribute('data-view-mode'),'one-hand');assert.deepEqual(h.errors,[]);

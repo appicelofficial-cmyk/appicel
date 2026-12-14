@@ -1,3 +1,4 @@
+import { POST_TEXT_LIMITS, validatePostText } from "../../../lib/post-text";
 import { maintenanceResponse } from "../../../lib/maintenance";
 import { checkoutOwner } from "../../../lib/checkout-owner";
 import { attachSession, checkoutParams, findCheckoutSession, rpc, settleCheckout } from "../../../lib/checkout";
@@ -15,7 +16,7 @@ const PLANS = {
     priceYen: 0,
     rentalDays: 1,
     isPremium: false,
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
@@ -24,7 +25,7 @@ const PLANS = {
     priceYen: 100,
     rentalDays: 1,
     isPremium: false,
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
@@ -33,7 +34,7 @@ const PLANS = {
     priceYen: 600,
     rentalDays: 7,
     isPremium: false,
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
@@ -42,7 +43,7 @@ const PLANS = {
     priceYen: 2500,
     rentalDays: 30,
     isPremium: false,
-    descriptionMax: 200,
+    descriptionMax: POST_TEXT_LIMITS.normalBody,
     linkMax: 2,
     imageMax: 2,
   },
@@ -51,7 +52,7 @@ const PLANS = {
     priceYen: 250,
     rentalDays: 1,
     isPremium: true,
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
@@ -60,7 +61,7 @@ const PLANS = {
     priceYen: 1500,
     rentalDays: 7,
     isPremium: true,
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
@@ -69,7 +70,7 @@ const PLANS = {
     priceYen: 6000,
     rentalDays: 30,
     isPremium: true,
-    descriptionMax: 500,
+    descriptionMax: POST_TEXT_LIMITS.premiumBody,
     linkMax: 5,
     imageMax: 5,
   },
@@ -124,11 +125,9 @@ export async function POST(request: Request) {
     if (body.videos != null || (body.videoId != null && (!plan.isPremium || typeof body.videoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.videoId)))) {
       return NextResponse.json({ error: "動画はプレミアム限定・アップロード済みの1本だけ添付できます。" }, { status: 400 });
     }
-    const finalTitle = String(title || "").trim().slice(0, 15);
-    const finalAuthor = String(author || "").trim().slice(0, 10) || "名無し";
-    const finalDescription = String(description || "")
-      .trim()
-      .slice(0, plan.descriptionMax);
+    const checkedText = validatePostText({title,author,description},plan.isPremium);
+    if (!checkedText.ok) return NextResponse.json({error:checkedText.error},{status:400});
+    const {title:finalTitle,author:finalAuthor,description:finalDescription} = checkedText.values;
 
     if (deletePassword != null && typeof deletePassword !== "string") return NextResponse.json({error: "入力内容を確認してください。"}, {status: 400});
     const finalDeletePassword = String(deletePassword || "").trim();
