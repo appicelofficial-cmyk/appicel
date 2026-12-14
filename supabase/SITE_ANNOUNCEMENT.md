@@ -1,6 +1,6 @@
 # 管理画面からのお知らせ編集
 
-状態：実装・ローカル検証中。本番へのSQL適用と配信は未実施。
+状態：実装・ローカル検証済み。本番へのSQL適用と配信は未実施。
 
 管理アプリの「お知らせ」タブで本文を入力し、「サイトに表示する」を選んで「保存して反映」を押す。チェックを外して保存すると非表示になり、本文は残る。本文は全言語で原文を表示する。300文字（Unicodeの文字のまとまり）・UTF-8で4000bytes以内。
 
@@ -21,3 +21,11 @@ SQLはprivateの新規テーブル2つとservice_role専用RPC3つを追加す�
 管理APIのGET/POSTは毎回、既存の管理者セッション・MFA・ログアウト失効を確認する。POSTは同一Originと16KBの入力上限を確認する。表示はReactの通常の文字列表示で、HTMLやスクリプトは実行しない。公開APIはno-store、管理APIはno-store/private。お知らせはメンテナンスの案内にも使うため、投稿の受付停止中でも読める。
 
 DB接続・SQL適用に必要な認証情報は、この実装やログに保存しない。
+
+## 検証記録（2026-12-15）
+
+全274テストが成功（スキップ0）。本番用ビルドと追加コードのESLintが成功。PGlite上で実際の適用用SQL全文を実行し、7つの確認項目がtrue、初期version0/非表示を確認。RLSと直接アクセス禁止、service専用RPC、表示/非表示、下書き保持、同一内容の再保存、競合拒否、履歴上限、容量制限を確認した。追加SQLは適用時にPostgRESTのスキーマ再読み込みも通知する。
+
+390px/1440pxの実Chromeで編集・保存・公開・非表示・履歴の編集欄への読込・競合/失敗時の入力保持・タブ移動・セッション失効・HTMLの文字列表示を確認。一般画面の更新、通信失敗中の最後の表示保持も試験データで確認した。管理アプリの既存の削除確認・別パスワード・ログアウト・キャッシュ非保存と、公開画面の320/390/430/1440pxのモーダル/サムネイル/18言語の凡例/お知らせスクロール/静止表示も回帰確認。画面例外0件。
+
+新しい変更はローカルの開発版に保存。appicel-testへのSQL適用、本番SQL、push、デプロイは行っていない。テスト用DBへの追加後、実接続での確認を行う。証跡は分離チェックアウトの review-artifacts/admin-announcement/evidence.json、test-results-admin-announcement-all.txt、build-results-admin-announcement.txt、browser-announcement-admin-regression.txt、browser-announcement-public-regression.txt。

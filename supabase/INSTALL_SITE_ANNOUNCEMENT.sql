@@ -49,6 +49,7 @@ revoke all on function public.save_site_announcement(integer,text,boolean) from 
 grant execute on function public.site_announcement_public() to service_role;
 grant execute on function public.site_announcement_admin() to service_role;
 grant execute on function public.save_site_announcement(integer,text,boolean) to service_role;
+notify pgrst, 'reload schema';
 commit;
 
 -- Read-only verification. Returns no announcement text or credentials.
