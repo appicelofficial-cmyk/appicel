@@ -112,7 +112,7 @@ test('logout revokes the copied cookie on every management route while another s
  assert.equal((await api.DELETE(request('support/session','DELETE'))).status,200);
  assert.equal((await (await api.GET(request('support/session','GET'))).json()).authenticated,false);
  assert.equal(await auth.authorizedSupportSession(request('support/session','GET',other)),true);
- for(const route of ['support/search','support/case','support/desk','support/cells','support/monitor-setup','support/mfa','admin-delete-cell'])assert.equal((await loader('app/api/'+route+'/route.ts').POST(request(route,'POST'))).status,401,route);
+ for(const route of ['support/search','support/case','support/desk','support/cells','support/monitor-setup','support/mfa','support/announcement','admin-delete-cell'])assert.equal((await loader('app/api/'+route+'/route.ts').POST(request(route,'POST'))).status,401,route);
  assert.equal((await loader('app/api/support/mfa/route.ts').GET(request('support/mfa','GET'))).status,401);
  broken=true;assert.equal(await auth.authorizedSupportSession(request('support/session','GET',other)),false);
  const failed=await api.DELETE(request('support/session','DELETE',other));assert.equal(failed.status,503);assert.equal(failed.headers.get('set-cookie'),null);

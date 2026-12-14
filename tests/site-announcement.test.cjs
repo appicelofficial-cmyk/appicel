@@ -1,0 +1,37 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const loader=require('./helpers/load-video-ts.cjs');
+const {PGlite}=require('../node_modules/.cache/reservation-db-test/node_modules/@electric-sql/pglite');
+async function database(){const db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role;');await db.exec(fs.readFileSync('supabase/migrations/202612150001_site_announcement.sql','utf8'));const call=async(name,args=[])=>(await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args)).rows[0].r;return {db,call};}
+test('announcement tables are private with RLS; only service can execute RPCs',async()=>{
+ const {db}=await database();try{
+  const checked=(await db.query(fs.readFileSync('supabase/inspect_site_announcement.sql','utf8'))).rows[0];for(const key of ['tables_present','private_rls_enabled','direct_table_access_denied','rpcs_present','browser_rpc_denied','service_rpc_allowed','public_visibility_matches'])assert.equal(checked[key],true,key);assert.equal(checked.current_version,0);assert.equal(checked.currently_enabled,false);
+  for(const table of ['site_announcement','site_announcement_history']){assert.equal((await db.query('select relrowsecurity r from pg_class where oid=$1::regclass',['private.'+table])).rows[0].r,true);for(const role of ['anon','authenticated','service_role'])for(const permission of ['SELECT','INSERT','UPDATE','DELETE'])assert.equal((await db.query('select has_table_privilege($1,$2,$3) r',[role,'private.'+table,permission])).rows[0].r,false);}
+  for(const f of ['site_announcement_public()','site_announcement_admin()','save_site_announcement(integer,text,boolean)']){for(const role of ['anon','authenticated'])assert.equal((await db.query("select has_function_privilege($1,$2,'EXECUTE') r",[role,'public.'+f])).rows[0].r,false);assert.equal((await db.query("select has_function_privilege('service_role',$1,'EXECUTE') r",['public.'+f])).rows[0].r,true);}
+ }finally{await db.close();}
+});
+test('save/publish/hide preserves drafts and history, rejects stale versions and avoids duplicate changes',async()=>{
+ const {db,call}=await database();try{
+  assert.deepEqual(await call('site_announcement_public'),{message:''});let state=await call('site_announcement_admin');assert.equal(state.version,0);assert.equal(state.history.length,0);
+  let r=await call('save_site_announcement',[0,'Notice 1',true]);assert.equal(r.status,'saved');state=r.state;assert.equal(state.version,1);assert.equal(state.history[0].message,'Notice 1');assert.deepEqual(await call('site_announcement_public'),{message:'Notice 1'});
+  r=await call('save_site_announcement',[1,'Notice 1',false]);assert.equal(r.state.version,2);assert.equal(r.state.message,'Notice 1');assert.equal(r.state.history.length,2);assert.deepEqual(await call('site_announcement_public'),{message:''});
+  assert.equal((await call('save_site_announcement',[1,'stale overwrite',true])).status,'conflict');assert.equal((await call('site_announcement_admin')).message,'Notice 1');
+  assert.equal((await call('save_site_announcement',[2,'Notice 1',false])).state.version,2);assert.equal((await call('site_announcement_admin')).history.length,2);
+  for(const args of [[2,'',true],[2,'x'.repeat(4001),false],[null,'bad',false]])await assert.rejects(call('save_site_announcement',args));assert.equal((await call('site_announcement_admin')).version,2);
+  for(let n=3;n<=14;n++)await call('save_site_announcement',[n-1,'Notice '+n,n%2===0]);state=await call('site_announcement_admin');assert.equal(state.history.length,10);assert.equal(state.history[0].version,14);assert.equal(state.history.at(-1).version,5);assert.equal((await db.query('select count(*) n from private.site_announcement_history')).rows[0].n,14);
+ }finally{await db.close();}
+});
+const date='2026-12-15T00:00:00Z',saved={message:'DRAFT PRIVATE',enabled:false,version:0,updated_at:date,history:[]};
+function fixture(){const calls=[],state={authorized:true,error:false,conflict:false};const admin={rpc:async(name,args)=>{calls.push({name,args});if(state.error)return {error:{message:'private DB key'},data:null};return {error:null,data:name==='site_announcement_public'?{message:'PUBLIC NOTICE',private:'DRAFT PRIVATE'}:name==='site_announcement_admin'?saved:state.conflict?{status:'conflict'}:{status:'saved',state:{...saved,message:args.p_message,enabled:args.p_enabled,version:1}}};}};const load=loader({'../../../../lib/support-auth':{authorizedSupportSession:async()=>state.authorized,supportAdmin:()=>admin,SUPPORT_HEADERS:{'Cache-Control':'no-store, private'}},'../../../lib/support-auth':{supportAdmin:()=>admin}},{Request,Headers});const request=(body={},origin='https://app.invalid')=>new Request('https://app.invalid/api/support/announcement',{method:'POST',headers:{Origin:origin},body:JSON.stringify(body)});return {api:load('app/api/support/announcement/route.ts'),public:load('app/api/site-announcement/route.ts'),request,calls,state};}
+test('admin GET and save require auth, reject cross-origin and invalid/oversize input before RPC',async()=>{
+ const h=fixture();h.state.authorized=false;assert.equal((await h.api.GET(new Request('https://app.invalid'))).status,401);assert.equal((await h.api.POST(h.request())).status,401);assert.equal((await h.api.POST(h.request({},'https://other.invalid'))).status,403);assert.equal(h.calls.length,0);h.state.authorized=true;
+ for(const body of [{version:0,message:'',enabled:true},{version:0,message:'a'.repeat(301),enabled:true},{version:0,message:'x',enabled:'true'},{version:-1,message:'x',enabled:true},{version:0,message:'a'+'\u0301'.repeat(2500),enabled:true}])assert.equal((await h.api.POST(h.request(body))).status,400);
+ assert.equal((await h.api.POST(new Request('https://app.invalid',{method:'POST',headers:{Origin:'https://app.invalid'},body:' '.repeat(16385)}))).status,413);assert.equal(h.calls.length,0);
+});
+test('admin saves normalize text, preserve conflicts and hide internal errors; public response exposes no drafts/history',async()=>{
+ const h=fixture();const r=await h.api.POST(h.request({version:0,message:' e\u0301 ',enabled:true}));assert.equal(r.status,200);assert.equal((await r.json()).message,'é');assert.equal(h.calls[0].args.p_message,'é');h.state.conflict=true;assert.equal((await h.api.POST(h.request({version:0,message:'new',enabled:true}))).status,409);
+ const publicResponse=await h.public.GET();assert.equal(publicResponse.headers.get('cache-control'),'no-store');assert.deepEqual(await publicResponse.json(),{message:'PUBLIC NOTICE'});h.state.error=true;
+ for(const r of [await h.api.GET(new Request('https://app.invalid')),await h.api.POST(h.request({version:0,message:'new',enabled:true})),await h.public.GET()]){assert.equal(r.status,503);assert.doesNotMatch(await r.text(),/private DB key|DRAFT PRIVATE/);}
+});
+test('announcement text uses grapheme and byte limits, supports hidden empty drafts and never truncates',()=>{
+ const {validateAnnouncement:v}=loader()('lib/site-announcement.ts');assert.equal(v('',false).ok,true);assert.equal(v('',true).ok,false);assert.equal(v('e\u0301',true).count,1);assert.equal(v('👨‍👩‍👧‍👦'.repeat(100),true).ok,true);const big='👨‍👩‍👧‍👦'.repeat(300);assert.equal(v(big,true).ok,false);assert.equal(v(big,true).message,big);assert.equal(v('a'.repeat(300),true).ok,true);assert.equal(v('a'.repeat(301),true).ok,false);assert.equal(v('bad\u0000',true).ok,false);
+});
