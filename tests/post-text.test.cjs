@@ -16,7 +16,7 @@ test('new exact character boundaries are accepted and one extra character is rej
 test('combined UTF-8 caps reject combining sequences even with very few displayed characters',()=>{
  for(const [premium,cap] of [[false,8000],[true,20000]]){
   const fields={title:'t',author:'a',description:'a'+'\u0301'.repeat((cap-2)/2)},at=lib.validatePostText(fields,premium);assert.equal(at.bytes,cap);assert.equal(at.ok,true);assert.equal(at.counts.description,1);
-  const over=lib.validatePostText({...fields,description:fields.description+'\u0301'},premium);assert.equal(over.ok,false);assert.match(over.error,/容量/);assert.equal(over.counts.description,null);
+  const over=lib.validatePostText({...fields,description:fields.description+'\u0301'},premium);assert.equal(over.ok,false);assert.match(over.error,/容量/);assert.equal(over.counts.description,1);
  }
 });
 test('invalid values and unsupported segmentation fail safely; original content is retained',()=>{

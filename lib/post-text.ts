@@ -26,14 +26,16 @@ export function analyzePostText(input: Input, premium: boolean) {
   const values = {title:fields.title.trim(),author:fields.author.trim() || "名無し",description:fields.description.trim()};
   const bytes = Math.max(Object.values(fields).reduce((n,s)=>n+postTextBytes(s),0),Object.values(values).reduce((n,s)=>n+postTextBytes(s),0));
   const counts: Record<keyof Fields, number | null> = {title:null,author:null,description:null};
-  if (!error && bytes > limits.bytes) error = "文字データの容量が上限を超えています。文章や絵文字を減らしてください。";
   if (!error && !segmenter) error = "文字数を確認できません。ブラウザを更新して再度お試しください。";
-  if (!error) {
+  // Show useful counts for ordinary over-limit drafts too. Avoid segmenting
+  // arbitrarily large rejected input; the independent byte cap still applies.
+  if (!error && bytes <= 64000) {
     for (const key of ["title","author","description"] as const) counts[key] = countPostCharacters(fields[key]);
     if (counts.title! > limits.title) error = "タイトルは60文字以内で入力してください。";
     else if (counts.author! > limits.author) error = "投稿者名は40文字以内で入力してください。";
     else if (counts.description! > limits.description) error = "本文は" + limits.description + "文字以内で入力してください。";
   }
+  if (!error && bytes > limits.bytes) error = "文字データの容量が上限を超えています。文章や絵文字を減らしてください。";
   return {limits,counts,bytes,values,error};
 }
 export function validatePostText(input: Input, premium: boolean) {
