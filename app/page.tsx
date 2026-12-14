@@ -19,6 +19,7 @@ import { cellPostingTime, cellPresentation } from "../lib/cell-presentation";
 import { startEditorSession } from "../lib/editor-session";
 import CellVideo from "./components/CellVideo";
 import SiteMenu from "./components/SiteMenu";
+import AnnouncementBar from "./components/AnnouncementBar";
 import { uploadCellImage, readPostingResponse } from "../lib/image-upload-client";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
 import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
@@ -1519,13 +1520,12 @@ export default function Home() {
       <div className="justify-self-end"><LanguageSelector compact /></div>
       </header>
       <TranslationNotice />
-      {/* Reuse main's 40px notification slot instead of reserving a second empty row. */}
-      <div className="h-10 shrink-0 flex items-center justify-center text-center text-sm" aria-live="polite">
-        <div>
-        {t(availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
-          : counts ? `残り${counts.remaining}/1024` : "空き状況を取得中…")}
-        <span className="ml-3 text-amber-400">{t("■ 決済手続き中")}</span>
-        </div>
+      <AnnouncementBar />
+      <div data-testid="board-legend" dir="ltr" className="min-h-10 shrink-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-2 text-center text-xs sm:text-sm">
+        <span dir="auto" aria-live="polite">{t(availabilityError ? "残りセル数を取得できません。再読み込みしてください。"
+          : counts ? `残り${counts.remaining}/1024` : "空き状況を取得中…")}</span>
+        <span dir="auto" className="text-sky-400">{t("■ 編集中")}</span>
+        <span dir="auto" className="text-amber-400">{t("■ 決済手続き中")}</span>
       </div>
       {oneHandActive && <div data-testid="one-hand-sort" className="shrink-0 px-3 pb-3 text-center">
         <div role="group" aria-label={t("表示順")} className="flex flex-wrap justify-center gap-2">
@@ -1639,7 +1639,6 @@ export default function Home() {
             
             <h2 className="text-2xl font-bold mb-2"><PublicText item={{kind:"cell",id:String(selectedCell.id),field:"title"}}>{selectedCell.title}</PublicText></h2>
             <TranslationNotice />
-            <div className="mb-3 flex justify-end"><LanguageSelector /></div>
 
             {selectedCell.author && (
               <p className="text-sm text-gray-400 mb-4">{t("投稿者：")}{selectedCell.author === "名無し" ? t("名無し") : selectedCell.author}
@@ -2083,7 +2082,7 @@ export default function Home() {
                       onChange={(e) =>
                         updateLink(index, "link_url", e.target.value)
                       }
-                      placeholder={t("リンクURL（example.com も入力できます）")}
+                      placeholder={t("リンクURL")}
                       aria-invalid={!validatePostLink(link.link_url).ok}
                       aria-describedby={`post-link-error-${index}`}
                       className="w-full p-2 bg-zinc-700 text-white placeholder-gray-400 rounded"
@@ -2153,7 +2152,8 @@ export default function Home() {
                         {index === 0 && " " + t("（セル表示用）")}
                       </p>
 
-                      {imageFiles[index] && (
+                      {index > 0 && imagePreviews[index] && <img data-testid="selected-image-thumbnail" src={imagePreviews[index]} alt={t("{count}枚目",{count:index+1})} className="mt-2 h-16 w-16 rounded border border-zinc-600 bg-black object-contain" />}
+                    {imageFiles[index] && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2292,7 +2292,6 @@ export default function Home() {
                   ? "保存"
                   : "決済へ進む")}
             </button>
-            <div className="mt-4 flex justify-end"><LanguageSelector /></div>
           </div>
         </div>
       )}

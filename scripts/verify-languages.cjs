@@ -72,7 +72,7 @@ async function main(){
     await h.page.getByText(t('動画（任意）'),{exact:true}).waitFor();
     await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).fill('');
     assert.equal(await h.page.getByPlaceholder(t('タイトル（15文字まで・必須）')).evaluate(e=>getComputedStyle(e).direction),rtl?'rtl':'ltr');
-    assert.equal(await h.page.getByPlaceholder(t('リンクURL（example.com も入力できます）')).getAttribute('dir'),'ltr');
+    assert.equal(await h.page.getByPlaceholder(t('リンクURL')).getAttribute('dir'),'ltr');
     const dialog=h.page.waitForEvent('dialog'),click=h.page.getByRole('button',{name:t('決済へ進む'),exact:true}).click();const d=await dialog;assert.equal(d.message(),t('タイトルを入力してください'));await d.dismiss();await click;
     if(['en','ar','fa'].includes(code))await h.page.screenshot({path:path.join(output,'form-'+code+'.png')});
     await h.page.getByRole('button',{name:'×',exact:true}).click();
@@ -94,7 +94,7 @@ async function main(){
   }finally{await fallback.context.close();}
   const late=await create({delayEnglish:true});try{
    await late.page.locator('[data-cell="0,0"]').click();const detail=late.page.locator('[data-testid="cell-detail"]');
-   await detail.locator('select').selectOption('en');await detail.locator('select').selectOption('fr');
+   await late.page.locator('header select').selectOption('en');await late.page.locator('header select').selectOption('fr');
    await detail.getByRole('heading',{name:'fr: title',exact:true}).waitFor();await late.page.waitForTimeout(700);await detail.getByRole('heading',{name:'fr: title',exact:true}).waitFor();
    assert.deepEqual(late.errors,[]);
   }finally{await late.context.close();}

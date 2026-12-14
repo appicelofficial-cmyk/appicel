@@ -59,3 +59,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
  .cell-frame::before, .cell-ending { animation: none !important; }
 }
+
+/* Reserved notice space stays stable even when no notice is configured. */
+.site-announcement { min-height: 48px; display: flex; align-items: center; }
+.site-announcement-window { width: 100%; overflow: hidden; border-radius: 4px; }
+.site-announcement-track { width: max-content; min-width: 100%; padding-left: 100%; box-sizing: content-box; white-space: nowrap; animation: appicel-announcement-scroll 18s linear infinite; }
+.site-announcement-window:hover .site-announcement-track,
+.site-announcement-window:focus .site-announcement-track { animation-play-state: paused; }
+@keyframes appicel-announcement-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+ .site-announcement-track { animation: none !important; min-width: 0; width: auto; padding-left: 0; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+}

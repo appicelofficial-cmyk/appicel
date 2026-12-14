@@ -26,4 +26,7 @@ PV順|Most viewed|浏览最多|瀏覽最多|조회순|Más vistos|Plus vus|Meist
 メールアドレス|Email address|电子邮箱|電子郵件地址|이메일 주소|Correo electrónico|Adresse e-mail|E-Mail-Adresse|E-mail|Alamat email|Электронная почта|Địa chỉ email|อีเมล|Indirizzo e-mail|البريد الإلكتروني|Διεύθυνση email|Adres e-mail|نشانی ایمیل
 受付時間|Support hours|服务时间|服務時間|문의 시간|Horario de atención|Horaires de contact|Kontaktzeiten|Horário de atendimento|Jam layanan|Часы работы|Giờ hỗ trợ|เวลาติดต่อ|Orari di assistenza|ساعات التواصل|Ώρες υποστήριξης|Godziny kontaktu|ساعت پاسخ‌گویی
 未入力|Not entered|未填写|未填寫|미입력|Sin completar|Non renseigné|Nicht eingetragen|Não preenchido|Belum diisi|Не заполнено|Chưa điền|ยังไม่กรอก|Non compilato|غير مُدخل|Δεν συμπληρώθηκε|Nie wprowadzono|وارد نشده
+リンクURL|Link URL|链接URL|連結URL|링크 URL|URL del enlace|URL du lien|Link-URL|URL do link|URL tautan|URL ссылки|URL liên kết|URL ลิงก์|URL del link|رابط URL|URL συνδέσμου|URL odnośnika|نشانی پیوند
+■ 編集中|■ Being edited|■ 编辑中|■ 編輯中|■ 편집 중|■ En edición|■ En cours de modification|■ In Bearbeitung|■ Em edição|■ Sedang diedit|■ Редактируется|■ Đang chỉnh sửa|■ กำลังแก้ไข|■ In modifica|■ قيد التحرير|■ Σε επεξεργασία|■ W edycji|■ در حال ویرایش
+お知らせ|Announcements|公告|公告|공지사항|Avisos|Annonces|Mitteilungen|Avisos|Pengumuman|Объявления|Thông báo|ประกาศ|Avvisi|الإعلانات|Ανακοινώσεις|Ogłoszenia|اطلاعیه‌ها
 `.trim().split("\n").map(line=>line.split("|"));

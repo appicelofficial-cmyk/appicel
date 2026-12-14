@@ -64,6 +64,7 @@ function render(overrides={}) {
       if(name==='../lib/language-client')return {useLanguage:()=>({locale:context.locale||'ja',t:(s,v)=>i18n.translateUi(context.locale||'ja',s,v)}),LanguageSelector:()=>null,TranslationNotice:()=>null,PublicText:()=>null};
       if(name==='./components/CellVideo')return {default:()=>null};
       if(name==='./components/SiteMenu')return {default:()=>null};
+      if(name==='./components/AnnouncementBar')return {default:()=>null};
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};
       if(name==='../lib/image-upload-client')return {};
