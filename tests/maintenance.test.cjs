@@ -21,8 +21,9 @@ function setup(mode){
  }});return exports;}
  return {env,state,load};
 }
-// Public, top-level handlers. Nested support routes have their own authenticated checks.
-const dirs=fs.readdirSync('app/api').filter(x=>x!=='board-availability'&&fs.existsSync(path.join('app/api',x,'route.ts')));
+// Public top-level handlers, except read-only availability and maintenance notices.
+// Nested support routes have their own authenticated checks.
+const dirs=fs.readdirSync('app/api').filter(x=>!['board-availability','site-announcement'].includes(x)&&fs.existsSync(path.join('app/api',x,'route.ts')));
 test('every published handler rejects before body, DB, storage, rate limit or Stripe in all/invalid modes',async()=>{
  for(const mode of ['all','typo'])for(const dir of dirs){const s=setup(mode);const route=s.load('app/api/'+dir+'/route.ts');for(const method of ['POST','GET'])if(route[method]){
  const r=await route[method](new Proxy({}, {get(){throw Error('request touched before gate')}}));assert.equal(r.status,503);assert.equal(r.headers.get('retry-after'),'60');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await r.json()).code,'maintenance');assert.equal(s.state.clients,0);assert.equal(s.state.signed,0);assert.equal(s.state.writes,0);
