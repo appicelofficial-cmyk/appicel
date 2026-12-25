@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { checkoutOwner, sameOrigin } from "../../../lib/checkout-owner";
 import { attachSession, checkoutParams, checkoutServices, findCheckoutSession, rpc, settleCheckout } from "../../../lib/checkout";
 
+import {orderInStripeEnvironment} from '../../../lib/stripe-config';
+
 async function handle(request: Request, action: "cancel" | "resume" | null) {
   const headers = { "Cache-Control": "no-store" };
   try {
@@ -17,6 +19,7 @@ async function handle(request: Request, action: "cancel" | "resume" | null) {
     if (!order) return NextResponse.json({ status: "none" }, { headers });
     if (["paid", "cell_taken_refunded"].includes(order.status)) return NextResponse.json({ status: order.status }, { headers });
     if (order.status === "cancelled") return NextResponse.json({ status: "expired" }, { headers });
+    if(!orderInStripeEnvironment(order))return NextResponse.json({status:'expired'},{headers});
     let session = await findCheckoutSession(stripe, order);
     if (!session && action === "resume" && order.status === "pending" &&
         Date.now() / 1000 <= Date.parse(order.checkout_expires_at) / 1000 - 1805) {

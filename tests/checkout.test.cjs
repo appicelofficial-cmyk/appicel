@@ -17,7 +17,7 @@ function setup(options = {}) {
     checkout_origin:'https://app.invalid',cell_payload:payload,reservation_created_at:new Date().toISOString(),
     checkout_expires_at:new Date(Date.now()+1860000).toISOString(),hold_until:new Date(Date.now()+1920000).toISOString()};
   const state={logs:[],rpc:[],creates:[],retrieves:[],expires:[],refunds:[],order,session:null,reserved:false};
-  function session() { return {id:'cs_test_session1234',mode:'payment',status:'open',payment_status:'unpaid',client_reference_id:'order',
+  function session() { return {id:'cs_test_session1234',livemode:false,mode:'payment',status:'open',payment_status:'unpaid',client_reference_id:'order',
     metadata:{orderId:'order'},expires_at:Math.floor(Date.parse(order.checkout_expires_at)/1000),
     amount_total:100,currency:'jpy',payment_intent:'pi_test',url:'https://checkout.invalid'}; }
   state.session=options.noSession?null:session();
@@ -32,6 +32,7 @@ function setup(options = {}) {
       if(name==='consume_posting_attempt') return {data:{allowed:!options.limited,retry_after:options.limited?123:0},error:null};
       if(name==='board_availability') return options.dbError ? {data:null,error:{message:'private'}} : {data:{server_now:new Date().toISOString(),cells:[],holds:[{x:0,y:0,expires_at:order.hold_until,order_id:'must-not-expose',owner_hash:'must-not-expose',cell_payload:payload}]},error:null};
       if(name==='reserve_checkout_cell') {
+        if(options.newUsdOrder) {Object.assign(payload,args.p_payload);state.session.currency='usd';state.session.amount_total=payload.amount_minor;}
         if(options.busy) return {data:{status:'busy'},error:null};
         const existing=state.reserved;state.reserved=true;
         return {data:{status:existing?'existing':'reserved',order},error:null};
@@ -41,7 +42,7 @@ function setup(options = {}) {
         order.stripe_session_id=args.p_session_id;return {data:true,error:null};
       }
       if(name==='finish_checkout_cell') {
-        if(options.conflict || args.p_amount !== 100 || args.p_currency !== 'jpy') {order.status='refund_required';return {data:{status:'refund_required'},error:null};}
+        if(options.conflict || args.p_amount !== (payload.amount_minor??100) || args.p_currency !== (payload.currency??'jpy')) {order.status='refund_required';return {data:{status:'refund_required'},error:null};}
         order.status='paid';return {data:options.settleResult||{status:'paid',cell_id:'synthetic-cell'},error:null};
       }
       if(name==='record_checkout_refund') {order.status=args.p_refund_id?'cell_taken_refunded':'refund_failed';return {data:true,error:null};}
@@ -71,7 +72,7 @@ function setup(options = {}) {
         expire:async id=>{state.expires.push(id);if(options.cancelPaid){state.session.payment_status='paid';state.session.status='complete';}
           else if(!options.expireFails) state.session.status='expired';else throw Error('private');return state.session;},
       }};
-      this.webhooks={constructEvent:()=>{if(options.badSignature)throw Error('private');return {id:'evt_synthetic123',type:options.event||'checkout.session.completed',data:{object:{id:'cs_test_session1234'}}};}};
+      this.webhooks={constructEvent:()=>{if(options.badSignature)throw Error('private');return {id:'evt_synthetic123',livemode:false,type:options.event||'checkout.session.completed',data:{object:{id:'cs_test_session1234'}}};}};
       this.refunds={create:async(params,request)=>{state.refunds.push({params,request});if(options.refundFails)throw Error('private');return {id:'re_test',status:'succeeded'};}};
     }
   }
@@ -103,11 +104,11 @@ test('hold created only after validation/rate check; conflict never creates Stri
   const busy=setup({busy:true});assert.equal((await busy.create()).status,409);assert.equal(busy.state.creates.length,0);
   const invalid=setup();invalid.body.x=32;assert.equal((await invalid.create()).status,400);assert.equal(invalid.state.rpc.length,0);
 });
-test('Stripe parameters fix expiry, allow only cards, disable recovery, and reuse one idempotency key',async()=>{
+test('Stripe parameters fix expiry, use Dashboard payment methods, disable recovery, and reuse one idempotency key',async()=>{
   const h=setup();assert.equal((await h.create()).status,200);assert.equal((await h.create()).status,200);
   assert.equal(h.state.creates.length,1);
   const {params,request}=h.state.creates[0];
-  assert.deepEqual(Array.from(params.payment_method_types),['card']);assert.equal(params.after_expiration.recovery.enabled,false);
+  assert.equal(params.payment_method_types,undefined);assert.equal(params.after_expiration.recovery.enabled,false);
   assert.equal(params.expires_at,Math.floor(Date.parse(h.order.checkout_expires_at)/1000));
   assert.equal(request.idempotencyKey,'appicel-checkout-order');
 });
@@ -206,4 +207,22 @@ test('checkout rejects multiple/unuploaded videos and normal plans before reserv
  }
  const h=setup();Object.assign(h.body,{planId:'premium_1d',videoId:'11111111-1111-4111-8111-111111111111'});assert.equal((await h.create()).status,200);
  assert.equal(h.state.rpc.find(r=>r.name==='reserve_checkout_cell').args.p_payload.video_id,h.body.videoId);
+});
+
+test('all four new plans use server-owned USD cents even when the browser forges prices; free and 30-day sales are retired',async()=>{
+ for(const [plan,amount] of [['normal_1d',100],['normal_7d',600],['premium_1d',300],['premium_7d',1800]]){
+  const h=setup({newUsdOrder:true});h.body.planId=plan;Object.assign(h.body,{amount_minor:1,price_yen:1,currency:'jpy'});
+  assert.equal((await h.create()).status,200);const params=h.state.creates[0].params;
+  assert.equal(params.line_items[0].price_data.currency,'usd');assert.equal(params.line_items[0].price_data.unit_amount,amount);
+  assert.equal(h.order.cell_payload.amount_minor,amount);assert.equal(h.order.cell_payload.payment_livemode,false);
+  assert.match(params.integration_identifier,/^appicel_hosted_usd_[a-z]{8}$/);
+  h.state.session.payment_status='paid';h.state.session.status='complete';
+  assert.equal((await h.webhook()).data.status,'paid');assert.equal(h.state.refunds.length,0);
+ }
+ for(const plan of ['normal_free_1d','normal_30d','premium_30d','toString','__proto__']){const h=setup();h.body.planId=plan;assert.equal((await h.create()).status,400);assert.equal(h.state.rpc.length,0);}
+});
+
+test('a previous environment order is never used to create a new live or test session',async()=>{
+ const h=setup();h.order.cell_payload.payment_livemode=true;
+ const r=await h.create();assert.equal(r.status,409);assert.equal(r.data.code,'payment_environment_changed');assert.equal(h.state.creates.length,0);
 });

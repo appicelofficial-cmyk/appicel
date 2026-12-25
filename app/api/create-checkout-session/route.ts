@@ -1,4 +1,4 @@
-import { POST_TEXT_LIMITS, validatePostText } from "../../../lib/post-text";
+import { validatePostText } from "../../../lib/post-text";
 import { maintenanceResponse } from "../../../lib/maintenance";
 import { checkoutOwner } from "../../../lib/checkout-owner";
 import { attachSession, checkoutParams, findCheckoutSession, rpc, settleCheckout } from "../../../lib/checkout";
@@ -6,77 +6,11 @@ import { POSTING_UNAVAILABLE, reservePostingAttempt } from "../../../lib/posting
 import { validatePostLinks } from "../../../lib/post-links";
 import { NextResponse } from "next/server";
 import { isLocale } from "../../../lib/i18n";
-import Stripe from "stripe";
 import { randomBytes } from "node:crypto";
 import {hashDeletePassword, validNewDeletePassword} from "../../../lib/delete-password";
 
-const PLANS = {
-  normal_free_1d: {
-    label: "リリース記念：通常1日無料",
-    priceYen: 0,
-    rentalDays: 1,
-    isPremium: false,
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_1d: {
-    label: "通常1日",
-    priceYen: 100,
-    rentalDays: 1,
-    isPremium: false,
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_7d: {
-    label: "通常7日",
-    priceYen: 600,
-    rentalDays: 7,
-    isPremium: false,
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_30d: {
-    label: "通常30日",
-    priceYen: 2500,
-    rentalDays: 30,
-    isPremium: false,
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  premium_1d: {
-    label: "プレミアム1日",
-    priceYen: 250,
-    rentalDays: 1,
-    isPremium: true,
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-  premium_7d: {
-    label: "プレミアム7日",
-    priceYen: 1500,
-    rentalDays: 7,
-    isPremium: true,
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-  premium_30d: {
-    label: "プレミアム30日",
-    priceYen: 6000,
-    rentalDays: 30,
-    isPremium: true,
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-} as const;
-
-type PlanId = keyof typeof PLANS;
+import {salePlan} from '../../../lib/plans';
+import {stripeClient, stripeSecretKey, expectedStripeLivemode, orderInStripeEnvironment} from '../../../lib/stripe-config';
 
 
 export async function POST(request: Request) {
@@ -105,8 +39,8 @@ export async function POST(request: Request) {
         typeof body.checkoutAttemptId !== "string" || !/^[a-zA-Z0-9-]{16,80}$/.test(body.checkoutAttemptId)) {
       return NextResponse.json({ error: "セルまたは決済リクエストが正しくありません。" }, { status: 400 });
     }
-    const selectedPlanId = String(planId || "") as PlanId;
-    const plan = PLANS[selectedPlanId];
+    const selectedPlanId = String(planId || "");
+    const plan = salePlan(selectedPlanId);
 
     if (!plan) {
       return NextResponse.json(
@@ -115,7 +49,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (plan.priceYen <= 0) {
+    if (plan.amountMinor <= 0) {
       return NextResponse.json(
         { error: "無料プランは決済不要です" },
         { status: 400 }
@@ -161,14 +95,17 @@ export async function POST(request: Request) {
 
     const finalImages = Array.isArray(images)
       ? images
-          .map((image: any, index: number) => ({
+          .map((value: unknown, index: number) => {
+            const image = value && typeof value === "object" ? value as Record<string,unknown> : {};
+            return {
             image_url: String(image.image_url || "").trim(),
             original_image_url: String(
               image.original_image_url || image.image_url || ""
             ).trim(),
             sort_order: index,
-          }))
-          .filter((image: any) => image.image_url && image.original_image_url)
+          };
+          })
+          .filter((image) => image.image_url && image.original_image_url)
       : [];
 
     if (finalImages.length === 0) {
@@ -185,14 +122,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-    if (!stripeSecretKey) {
+    const configuredKey = stripeSecretKey();
+    if (!configuredKey) {
       return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
     }
     const attempt = await reservePostingAttempt(request, "create-checkout-session");
     if (!attempt.ok) return attempt.response;
     const supabaseAdmin = attempt.admin;
-    const stripe = new Stripe(stripeSecretKey, { timeout: 10000, maxNetworkRetries: 0 });
+    const stripe = stripeClient();
 
     const firstLink = finalLinks[0];
     const firstImage = finalImages[0];
@@ -218,7 +155,10 @@ export async function POST(request: Request) {
       plan_id: selectedPlanId,
       plan_label: plan.label,
       is_premium: plan.isPremium,
-      price_yen: plan.priceYen,
+      price_yen: 0,
+      amount_minor: plan.amountMinor,
+      currency: plan.currency,
+      payment_livemode: expectedStripeLivemode(),
       rental_days: plan.rentalDays,
       viewer_id: String(viewerId || "").trim(),
       comments_enabled: commentsEnabled,
@@ -237,7 +177,7 @@ export async function POST(request: Request) {
     const reserved = await rpc(supabaseAdmin, "reserve_checkout_cell", {
       p_payload: cellPayload, p_owner_hash: owner, p_ip_hash: attempt.ipHash,
       p_request_key: body.checkoutAttemptId,
-      p_origin: process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin,
+      p_origin: new URL(request.url).origin,
       p_password_hash: passwordHash, p_salt: passwordSalt,
     });
     if (reserved.status === "video_preparing") return NextResponse.json({ code: "video_preparing", error: "動画とサムネイルの準備完了後に再試行してください。" }, { status: 409 });
@@ -250,6 +190,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ code: reserved.status === "busy" ? "cell_busy" : reserved.status, error: message }, { status: 409 });
     }
     const order = reserved.order;
+    if (!orderInStripeEnvironment(order)) return NextResponse.json({code:"payment_environment_changed",error:"この決済は終了しています。決済状況を確認してください。"},{status:409});
     let session = reserved.status === "existing" ? await findCheckoutSession(stripe, order) : null;
     if (!session) {
       const expiresAt = Math.floor(Date.parse(order.checkout_expires_at) / 1000);

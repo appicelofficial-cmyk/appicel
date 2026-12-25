@@ -27,61 +27,14 @@ import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../li
 import { supabase } from "../lib/supabase";
 import { useLanguage, LanguageSelector, TranslationNotice, PublicText } from "../lib/language-client";
 
+import {PLANS as SALE_PLANS} from '../lib/plans';
+import {formatMoney} from '../lib/money';
+
 const GRID_SIZE = 32;
 const CELL_SIZE = 24;
 const GAP_SIZE = 2;
 
-const PLANS = {
-  normal_free_1d: {
-    label: "リリース記念：通常1日無料",
-    priceText: "無料",
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_1d: {
-    label: "通常1日",
-    priceText: "100円",
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_7d: {
-    label: "通常7日",
-    priceText: "600円",
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  normal_30d: {
-    label: "通常30日",
-    priceText: "2,500円",
-    descriptionMax: POST_TEXT_LIMITS.normalBody,
-    linkMax: 2,
-    imageMax: 2,
-  },
-  premium_1d: {
-    label: "プレミアム1日",
-    priceText: "250円",
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-  premium_7d: {
-    label: "プレミアム7日",
-    priceText: "1,500円",
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-  premium_30d: {
-    label: "プレミアム30日",
-    priceText: "6,000円",
-    descriptionMax: POST_TEXT_LIMITS.premiumBody,
-    linkMax: 5,
-    imageMax: 5,
-  },
-} as const;
+const PLANS = SALE_PLANS;
 
 const LINK_TYPES = [
   { value: "x", label: "X" },
@@ -161,7 +114,7 @@ export default function Home() {
 
   const [selectedCellLinks, setSelectedCellLinks] = useState<any[]>([]);
   const [description, setDescription] = useState("");
-  const [selectedPlanId, setSelectedPlanId] = useState("normal_free_1d");
+  const [selectedPlanId, setSelectedPlanId] = useState("normal_1d");
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
 
@@ -944,20 +897,7 @@ export default function Home() {
   function addLinkInput() {
     const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
 
-    if (selectedPlanId !== "normal_free_1d") {
-    alert(t("有料プランはStripe決済実装後に利用できます"));
-    return;
-  }
-
-  if (imageFiles.length === 0 || !imagePreviews[0] || !croppedAreaPixels) {
-    alert(t("画像を選択してください"));
-    return;
-  }
-
-  if (imageFiles.length > currentPlan.imageMax) {
-    alert(t(`画像は最大${currentPlan.imageMax}枚までです`));
-    return;
-  }
+    if (links.length >= currentPlan.linkMax) return;
 
     setLinks((prev) => [
       ...prev,
@@ -1127,7 +1067,7 @@ export default function Home() {
 
     try {
       const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
-      const isFreePlan = selectedPlanId === "normal_free_1d";
+      const isFreePlan = false;
 
       const checkedText = validatePostText({title,author,description},selectedPlanId.startsWith("premium_"));
       if (!checkedText.ok) { alert(t(checkedText.error)); return; }
@@ -1151,11 +1091,9 @@ export default function Home() {
 
       const ownerResponse = await fetch("/api/checkout-owner", { method: "POST" });
       if (!ownerResponse.ok || !editingSlotId) { alert(t("編集の準備を確認できません。再度お試しください。")); return; }
-      if (!isFreePlan) {
-        if (checkoutDraftRef.current && (checkoutDraftRef.current.x !== createCell.x || checkoutDraftRef.current.y !== createCell.y)) {
-          alert(t("前の決済を確認・キャンセルしてから別のセルを選択してください。"));
-          await refreshCheckout(); return;
-        }
+      if (checkoutDraftRef.current && (checkoutDraftRef.current.x !== createCell.x || checkoutDraftRef.current.y !== createCell.y)) {
+        alert(t("前の決済を確認・キャンセルしてから別のセルを選択してください。"));
+        await refreshCheckout(); return;
       }
       let videoId: string | undefined;
       if (videoFile && selectedPlanId.startsWith("premium_") && !checkoutDraftRef.current) {
@@ -1164,7 +1102,7 @@ export default function Home() {
           videoId = await uploadPostVideo(videoDraftRef.current, selectedPlanId, setVideoProgress);
         } catch (e) { setVideoProgress(""); setVideoError(e instanceof Error ? e.message : "動画を送信できません。"); return; }
       }
-      const requestBody = !isFreePlan && checkoutDraftRef.current ? checkoutDraftRef.current : await (async () => {
+      const requestBody = checkoutDraftRef.current ? checkoutDraftRef.current : await (async () => {
         const uploadedImages: any[] = [];
 
         const firstFile = imageFiles[0];
@@ -1243,12 +1181,10 @@ export default function Home() {
 
         return requestBody;
       })();
-      if (!isFreePlan) checkoutDraftRef.current = requestBody;
+      checkoutDraftRef.current = requestBody;
 
       const response = await fetch(
-        isFreePlan
-          ? "/api/create-cell"
-          : "/api/create-checkout-session",
+        "/api/create-checkout-session",
         {
           method: "POST",
           headers: {
@@ -1271,51 +1207,25 @@ export default function Home() {
           videoDraftRef.current = videoFile ? {file:videoFile,requestId:crypto.randomUUID()} : null;
           setVideoError(result.error || "投稿処理に失敗しました");
         }
-        if (response.status === 400) checkoutDraftRef.current = null;
+        if (response.status === 400 || result.code === "payment_environment_changed") checkoutDraftRef.current = null;
         await refreshCheckout(); fetchCells();
         return;
       }
 
-      if (!isFreePlan) {
-        if (result.status) {
-          await refreshCheckout(); fetchCells();
-          if (result.status === "paid") { setCreateCell(null); alert(t("決済が完了し、投稿が反映されました。")); }
-          return;
-        }
-        if (!result.url) {
-          alert(t("決済ページを開けませんでした"));
-          return;
-        }
 
-        keepLoading = true;
-        window.location.href = result.url;
+      if (result.status) {
+        await refreshCheckout(); fetchCells();
+        if (result.status === "paid") { setCreateCell(null); alert(t("決済が完了し、投稿が反映されました。")); }
+        return;
+      }
+      if (!result.url) {
+        alert(t("決済ページを開けませんでした"));
         return;
       }
 
-      setCreateCell(null);
-      clearVideo();
-      setTitle("");
-      setAuthor("");
-      setLinkType("other");
-      setLinkUrl("");
-      setDescription("");
-      setDeletePassword("");
-      setSelectedPlanId("normal_free_1d");
-      setCommentsDisabled(false);
-      setImageFiles([]);
-      setImagePreviews([]);
-      setLinks([
-        {
-          link_type: "other",
-          link_url: "",
-        },
-      ]);
-      setCrop({ x: 0, y: 0 });
-      setZoom(1);
-      setCroppedAreaPixels(null);
-
-      fetchCells();
-      fetchPvRanking();
+      keepLoading = true;
+      window.location.href = result.url;
+      return;
     } catch (error: any) {
       console.error(error);
       alert(t(error.message || "投稿処理に失敗しました"));
@@ -1941,7 +1851,7 @@ export default function Home() {
                 ]);
                 setDescription("");
                 setDeletePassword("");
-                setSelectedPlanId("normal_free_1d");
+                setSelectedPlanId("normal_1d");
                 setCommentsDisabled(false);
                 setImageFiles([]);
                 setImagePreviews([]);
@@ -1983,7 +1893,7 @@ export default function Home() {
             
               {Object.entries(PLANS).map(([id, plan]) => (
                 <option key={id} value={id}>
-                  {t(plan.label)} / {t(plan.priceText)}
+                  {t(plan.label)} / {formatMoney(plan.amountMinor,plan.currency,locale)}
                 </option>
               ))}
             </select>
@@ -2283,13 +2193,7 @@ export default function Home() {
                 <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
               )}
 
-              {t(isSavingCell
-                ? selectedPlanId === "normal_free_1d"
-                  ? "保存中..."
-                  : "決済ページを準備中..."
-                : selectedPlanId === "normal_free_1d"
-                  ? "保存"
-                  : "決済へ進む")}
+              {t(isSavingCell ? "決済ページを準備中..." : "決済へ進む")}
             </button>
           </div>
         </div>

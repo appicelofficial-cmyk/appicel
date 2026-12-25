@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { checkoutServices, rpc, settleCheckout } from "../../../lib/checkout";
 import { settlementOutcome, webhookAudit } from "../../../lib/webhook-audit";
 
+import {assertStripeEnvironment,stripeWebhookSecret} from '../../../lib/stripe-config';
+
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   const maintenance = maintenanceResponse("orders");
@@ -11,16 +13,17 @@ export async function POST(request: Request) {
   const audit = (outcome: string, status = 200) => { if (auditedEventId) webhookAudit(auditedEventId, outcome, status); };
   try {
     const { stripe, admin } = checkoutServices();
-    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    const secret = stripeWebhookSecret();
     const signature = request.headers.get("stripe-signature");
     if (!secret) throw new Error();
     if (!signature) return NextResponse.json({ error: "署名を確認できません。" }, { status: 400 });
     let event;
     try { event = stripe.webhooks.constructEvent(await request.text(), signature, secret); }
     catch { return NextResponse.json({ error: "署名を確認できません。" }, { status: 400 }); }
-    if (!["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired"].includes(event.type)) {
+    if (!["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired", "checkout.session.async_payment_failed"].includes(event.type)) {
       return NextResponse.json({ received: true });
     }
+    assertStripeEnvironment(event);
     auditedEventId = event.id;
     // Re-read current Stripe state so out-of-order events cannot undo a payment.
     const session = await stripe.checkout.sessions.retrieve((event.data.object as { id: string }).id);

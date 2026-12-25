@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 
 // Run real handlers + shared limiter, with no .env loading, network, DB or Storage.
 const compiled = new Map();
-const scopes = ['create-cell', 'create-checkout-session', 'upload-cell-image'];
+const scopes = ['create-checkout-session', 'upload-cell-image'];
 const valid = {
   x:0,y:0,checkoutAttemptId:'test-request-123456',title: 'test', viewerId: 'viewer', planId: 'normal_free_1d',
   links: [{ link_type: 'other', link_url: 'example.com' }],
@@ -17,7 +17,7 @@ const valid = {
 function setup(options = {}) {
   const env = {
     NODE_ENV: 'production', VERCEL: '1', NEXT_PUBLIC_SUPABASE_URL: 'https://db.invalid',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', STRIPE_SECRET_KEY: 'test-stripe-key',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', STRIPE_SECRET_KEY: 'sk_test_fixture',
     NEXT_PUBLIC_SITE_URL: 'https://app.invalid', ...options.env,
   };
   const state = { events: [], rpc: [], writes: [], uploads: [], sessions: [] };
@@ -83,7 +83,7 @@ function setup(options = {}) {
       this.checkout = { sessions: { create: async value => {
         state.events.push('stripe'); state.sessions.push(value);
         if (options.stripeThrows) throw Error('private Stripe secret');
-        return { id: 'session', url: 'https://checkout.invalid/session',status:'open',client_reference_id:'created',metadata:{orderId:'created'},expires_at:value.expires_at };
+        return { id: 'session', livemode:false, url: 'https://checkout.invalid/session',status:'open',client_reference_id:'created',metadata:{orderId:'created'},expires_at:value.expires_at };
       } } };
     }
   }
@@ -208,7 +208,7 @@ test('non-Vercel trusts only configured ingress; development fallback never appl
   assert.equal((await vercelDev.post('upload-cell-image', undefined, { 'x-vercel-forwarded-for': '' })).status, 503);
 });
 test('input validation before reservation costs no attempt; invalid files after reservation do', async () => {
-  for (const scope of ['create-cell', 'create-checkout-session']) {
+  for (const scope of ['create-checkout-session']) {
     const { post, state } = setup();
     assert.equal((await post(scope, { ...valid, planId: scope === 'create-cell' ? 'normal_free_1d' : 'premium_1d', links: [{ link_url: 'javascript:bad' }] })).status, 400);
     assert.equal(state.rpc.length, 0); noWork(state);
@@ -223,7 +223,7 @@ test('input validation before reservation costs no attempt; invalid files after 
   }
 });
 test('downstream failures consume attempts, remain sanitized, and do not retry automatically', async () => {
-  for (const [scope, options] of [['create-cell', { dbError: true }], ['create-checkout-session', { dbError: true }],
+  for (const [scope, options] of [['create-checkout-session', { dbError: true }],
     ['create-checkout-session', { stripeThrows: true }], ['upload-cell-image', { storageError: true }]]) {
     const { post, state } = setup(options);
     const result = await post(scope);
@@ -231,8 +231,8 @@ test('downstream failures consume attempts, remain sanitized, and do not retry a
     assert.equal(state.rpc.length, 1); assert.ok(state.sessions.length <= 1); assert.ok(state.uploads.length <= 1);
   }
   const daily = setup({ dailyCount: 3 });
-  assert.equal((await daily.post('create-cell')).status, 429);
-  assert.equal(daily.state.rpc.length, 1); assert.equal(daily.state.writes.length, 0);
+  assert.equal((await daily.post('create-cell')).status, 409);
+  assert.equal(daily.state.rpc.length, 0); assert.equal(daily.state.writes.length, 0);
 });
 test('shared DB mock demonstrates API/IP isolation across handlers and retry expiry without extension', async () => {
   // This checks the real handler/RPC contract, not real PostgreSQL locking.
@@ -241,7 +241,7 @@ test('shared DB mock demonstrates API/IP isolation across handlers and retry exp
   for (let i = 0; i < 10; i++) assert.equal((await (i % 2 ? first : second).post('create-checkout-session')).status, 200);
   first.database.now += 100000;
   assert.equal((await second.post('create-checkout-session')).headers['Retry-After'], '500');
-  assert.equal((await first.post('create-cell')).status, 200);
+  assert.equal((await first.post('create-cell')).status, 409);
   assert.equal((await first.post('create-checkout-session', undefined, { 'x-vercel-forwarded-for': '203.0.113.2' })).status, 200);
   for (let i = 0; i < 60; i++) assert.equal((await second.post('upload-cell-image')).status, 200);
   assert.equal((await first.post('upload-cell-image')).status, 429);
@@ -252,8 +252,8 @@ test('shared DB mock demonstrates API/IP isolation across handlers and retry exp
 });
 
 
-test('new posting credentials require 12 characters and persist only the slow hash for free and paid posts', async()=>{
- for(const scope of ['create-cell','create-checkout-session']){
+test('new posting credentials require 12 characters and persist only the slow hash for paid posts', async()=>{
+ for(const scope of ['create-checkout-session']){
   const body={...valid,planId:scope==='create-cell'?'normal_free_1d':'premium_1d',deletePassword:'1234'};
   const bad=setup();assert.equal((await bad.post(scope,body)).status,400);assert.equal(bad.state.writes.length,0);
   const good=setup();body.deletePassword='long-test-password';assert.equal((await good.post(scope,body)).status,200);
@@ -264,8 +264,8 @@ test('new posting credentials require 12 characters and persist only the slow ha
 });
 
 
-test('free and paid APIs persist full multilingual limits and reject over-limit text before limiter, DB or Stripe',async()=>{
- for(const [scope,planId,max] of [['create-cell','normal_free_1d',1000],['create-checkout-session','normal_1d',1000],['create-checkout-session','premium_1d',2500]]){
+test('paid APIs persist full multilingual limits and reject over-limit text before limiter, DB or Stripe',async()=>{
+ for(const [scope,planId,max] of [['create-checkout-session','normal_1d',1000],['create-checkout-session','premium_1d',2500]]){
   const fields={...valid,planId,title:'題'.repeat(60),author:'名'.repeat(40),description:'文'.repeat(max)};
   const accepted=setup(),r=await accepted.post(scope,fields);assert.equal(r.status,200);
   const saved=accepted.state.writes.find(w=>w.table===(scope==='create-cell'?'cells':'pending_cell_orders')).args[0][0];const payload=scope==='create-cell'?saved:saved.cell_payload;assert.equal(payload.title,fields.title);assert.equal(payload.author,fields.author);assert.equal(payload.description,fields.description);

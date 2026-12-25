@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const owner = checkoutOwner(request);
     if (!owner) return NextResponse.json({ error: "投稿フォームを開き直してください。" }, { status: 409 });
     const body = await request.json();
-    if (!["premium_1d", "premium_7d", "premium_30d"].includes(body.planId)) return NextResponse.json({ error: "動画はプレミアム投稿限定です。" }, { status: 400 });
+    if (!["premium_1d", "premium_7d"].includes(body.planId)) return NextResponse.json({ error: "動画はプレミアム投稿限定です。" }, { status: 400 });
     if (!["issue", "complete"].includes(body.action) || body.conversion !== undefined) return NextResponse.json({ error: "現在はMP4形式のみ投稿できます。" }, { status: 400 });
     if (body.action === "issue") {
       const error = videoFileError({ name: body.name, type: body.type, size: body.size });

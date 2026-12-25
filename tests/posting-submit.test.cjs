@@ -45,7 +45,7 @@ function setup(planId, imageCount, failAt) {
     videoFile:null,videoChecking:false,videoDraftRef:{current:null},uploadPostVideo:async()=>{state.videoUploads=(state.videoUploads||0)+1;return "11111111-1111-4111-8111-111111111111";},setVideoError:e=>state.videoError=e,setVideoProgress:()=>{},clearVideo:()=>{},
     editingSlotId:'11111111-1111-4111-8111-111111111111',setChoosingAnotherCell:v=>state.choosing=v,checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
     setIsSavingCell: value => state.busy.push(value),
-    PLANS: { normal_free_1d: { descriptionMax: 200, imageMax: 2 }, premium_1d: { descriptionMax: 500, imageMax: 5 } },
+    PLANS: { normal_1d: { descriptionMax: 200, imageMax: 2 }, premium_1d: { descriptionMax: 500, imageMax: 5 } },
     selectedPlanId: planId, title: '入力したタイトル', author: '投稿者', description: '説明',
     imageFiles: Array.from({ length: imageCount }, (_, i) => new File(['image'], `${i}.png`)),
     imagePreviews: Array(imageCount).fill('blob:preview'), croppedAreaPixels: {},
@@ -72,12 +72,12 @@ function setup(planId, imageCount, failAt) {
 }
 
 test('UI: same-tick double submission sends one workflow; 429 keeps input and stops without retry', async () => {
-  for (const [planId, count] of [['normal_free_1d', 2], ['premium_1d', 5]]) {
+  for (const [planId, count] of [['normal_1d', 2], ['premium_1d', 5]]) {
     const { save, state, context, error } = setup(planId, count, 'submit');
     await Promise.all([save(), save()]);
     assert.equal(state.requests.filter(r => r.url === '/api/upload-cell-image').length, count + 1);
     assert.equal(state.requests.filter(r => r.url === '/api/create-cell' || r.url === '/api/create-checkout-session').length, 1);
-    assert.equal(state.requests.at(-1).url, planId === 'normal_free_1d' ? '/api/create-cell' : '/api/create-checkout-session');
+    assert.equal(state.requests.at(-1).url, '/api/create-checkout-session');
     assert.deepEqual(state.messages, [error]); assert.deepEqual(state.resets, []);
     assert.deepEqual(state.busy, [true, false]); assert.equal(context.savingCellRef.current, false);
     assert.equal(context.imageFiles.length, count); assert.equal(context.title, '入力したタイトル');
@@ -89,16 +89,15 @@ test('UI: upload 429 stops later uploads and submission while preserving form', 
   assert.equal(state.requests.length, 2); assert.deepEqual(state.messages, [error]);
   assert.deepEqual(state.resets, []); assert.equal(context.savingCellRef.current, false);
 });
-test('UI: paid success retains lock through navigation; free success resets form', async () => {
+test('UI: normal and premium success retain lock through navigation', async () => {
   const paid = setup('premium_1d', 5);
   await paid.save(); await paid.save();
   assert.equal(paid.state.requests.length, 8);
   assert.equal(paid.context.window.location.href, 'https://checkout.invalid');
   assert.equal(paid.context.savingCellRef.current, true); assert.deepEqual(paid.state.busy, [true]);
-  const free = setup('normal_free_1d', 2);
+  const free = setup('normal_1d', 2);
   await free.save(); assert.equal(free.state.requests.length, 5);
-  assert.equal(free.state.resets.some(r => r.setter === 'setTitle' && r.value === ''), true);
-  assert.equal(free.context.savingCellRef.current, false);
+  assert.deepEqual(free.state.resets, []);assert.equal(free.context.savingCellRef.current, true);assert.equal(free.context.window.location.href,'https://checkout.invalid');
 });
 test('UI: manual retry reuses uploaded URLs and the same checkout operation instead of uploading again',async()=>{
   const {save,state}=setup('premium_1d',5,'submit');
@@ -131,6 +130,6 @@ test('UI: optional video reuses one upload across checkout retries and preserves
 
 test('UI: text limit failures retain input and never initialize owner, upload images or start checkout',async()=>{
  for(const overrides of [{title:'a'.repeat(61)},{author:'a'.repeat(41)},{description:'a'.repeat(1001)},{description:'a'+'\u0301'.repeat(5000)}]){
-  const {context,state}=setup('normal_free_1d',1);Object.assign(context,overrides);await exportsUI.createSubmitter(context)();assert.equal(state.requests.length,0);assert.equal(state.resets.length,0);assert.equal(state.messages.length,1);assert.deepEqual(state.busy,[true,false]);
+  const {context,state}=setup('normal_1d',1);Object.assign(context,overrides);await exportsUI.createSubmitter(context)();assert.equal(state.requests.length,0);assert.equal(state.resets.length,0);assert.equal(state.messages.length,1);assert.deepEqual(state.busy,[true,false]);
  }
 });

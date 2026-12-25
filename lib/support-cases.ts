@@ -1,7 +1,9 @@
-import Stripe from "stripe";
+import Stripe from 'stripe';
+import {stripeClient,stripeSecretKey} from './stripe-config';
+import {parseMoneyInput} from './money';
 import {supportAdmin} from "./support-auth";
 import {summarizeDisplayEvidence,estimatedRefundYen} from "./display-evidence";
-export function supportServices(){const key=process.env.STRIPE_SECRET_KEY;if(!key)throw Error("Support unavailable");return {admin:supportAdmin(),stripe:new Stripe(key,{timeout:10000,maxNetworkRetries:0})};}
+export function supportServices(){const key=stripeSecretKey();if(!key)throw Error("Support unavailable");return {admin:supportAdmin(),stripe:stripeClient()};}
 export function validSupportIdentifier(id:unknown){return typeof id==="string"&&id.length<=200&&/^(cs_(test_|live_)?[A-Za-z0-9]{8,}|pi_[A-Za-z0-9]{8,}|[0-9a-f]{8}-[0-9a-f-]{27,}|[1-9][0-9]{0,18})$/i.test(id);}
 function orderId(session:Stripe.Checkout.Session){const id=session.metadata?.orderId;return id&&id.length<=128&&session.client_reference_id===id?id:null;}
 function sessionSummary(s:Stripe.Checkout.Session){return {sessionId:s.id,orderId:orderId(s),email:s.customer_details?.email||s.customer_email||null,amount:s.amount_total,currency:s.currency,paymentStatus:s.payment_status,sessionStatus:s.status,createdAt:new Date(s.created*1000).toISOString(),livemode:s.livemode,paymentIntent:typeof s.payment_intent==="string"?s.payment_intent:s.payment_intent?.id||null};}
@@ -24,13 +26,14 @@ export async function searchSupportCases(input:Record<string,unknown>,services=s
  }
  if(typeof input.email!=="string"||input.email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(input.email))throw Error("Invalid email");
  const email=input.email.trim(),created=dateRange(input.date);
- const amount=input.amount===undefined||input.amount===""?null:Number(input.amount);
+ const currency=input.currency??"jpy";
+ const amount=input.amount===undefined||input.amount===""?null:parseMoneyInput(input.amount,currency);
  if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0||amount>100000000))throw Error("Invalid amount");
  let cursor:string|undefined,truncated=false;const matches:Stripe.Checkout.Session[]=[];
  for(let page=0;page<5;page++){
   const result=await stripe.checkout.sessions.list({customer_details:{email},created,limit:100,...(cursor?{starting_after:cursor}:{})});
   for(const s of result.data){const actual=s.customer_details?.email||s.customer_email||"";
-   if(orderId(s)&&actual.toLowerCase()===email.toLowerCase()&&(amount===null||(s.amount_total===amount&&s.currency==="jpy")))matches.push(s);
+   if(orderId(s)&&actual.toLowerCase()===email.toLowerCase()&&(amount===null||(s.amount_total===amount&&s.currency===currency)))matches.push(s);
   }
   if(matches.length>=30){truncated=result.has_more||matches.length>30;break;}
   if(!result.has_more)break;
@@ -55,7 +58,7 @@ export async function supportCase(sessionId:string,services=supportServices()){
  const refunded=refunds.filter(r=>r.status==="succeeded").reduce((sum,r)=>sum+r.amount,0),pending=refunds.filter(r=>r.status==="pending"||r.status==="requires_action").reduce((sum,r)=>sum+r.amount,0);
  return {payment,order,monitor:evidence.data.monitor,events:evidence.data.events||[],observations:evidence.data.observations||[],display,
   refunds,refundsTruncated:truncated,refunded,pendingRefund:pending,
-  estimatedRefund:payment.currency==="jpy"&&display.available&&(display.estimatedFailedMs>0||display.unknownMs===0)?estimatedRefundYen(payment.amount||0,h?.publication_start,h?.publication_end,display.estimatedFailedMs):null,
+  estimatedRefund:["usd","jpy"].includes(payment.currency||"")&&display.available&&(display.estimatedFailedMs>0||display.unknownMs===0)?estimatedRefundYen(payment.amount||0,h?.publication_start,h?.publication_end,display.estimatedFailedMs):null,
   dashboardUrl:`https://dashboard.stripe.com/${payment.livemode?"":"test/"}payments/${payment.paymentIntent||payment.sessionId}`,
   readOnly:true};
 }

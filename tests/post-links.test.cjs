@@ -36,9 +36,9 @@ function setup(name, payload, options = {}) {
   return q;
  };
  class Stripe {
-  constructor() { this.checkout = {sessions: {create: async value => { calls.push({checkout:value}); return {id:'session',url:'https://checkout.stripe.test',status:'open',payment_status:'unpaid',client_reference_id:'order',metadata:{orderId:'order'},expires_at:value.expires_at}; }}}; this.refunds = {create: async (...args) => { calls.push({refund:args}); return {id:'refund',status:'succeeded'}; }}; this.checkout.sessions.retrieve=async()=>({id:'session',client_reference_id:'order',metadata:{orderId:'order'},status:'complete',payment_status:options.paymentStatus||'paid',payment_intent:'pi_test',currency:'jpy',amount_total:payload?.price_yen||100}); this.webhooks = {constructEvent: () => { if (options.badSignature) throw Error('invalid signature'); return {type:'checkout.session.completed',data:{object:{id:'session',payment_status:options.paymentStatus || 'paid',payment_intent:'pi_test'}}}; }}; }
+  constructor() { this.checkout = {sessions: {create: async value => { calls.push({checkout:value}); return {id:'session',livemode:false,url:'https://checkout.stripe.test',status:'open',payment_status:'unpaid',client_reference_id:'order',metadata:{orderId:'order'},expires_at:value.expires_at}; }}}; this.refunds = {create: async (...args) => { calls.push({refund:args}); return {id:'refund',status:'succeeded'}; }}; this.checkout.sessions.retrieve=async()=>({id:'session',livemode:false,client_reference_id:'order',metadata:{orderId:'order'},status:'complete',payment_status:options.paymentStatus||'paid',payment_intent:'pi_test',currency:'jpy',amount_total:payload?.price_yen||100}); this.webhooks = {constructEvent: () => { if (options.badSignature) throw Error('invalid signature'); return {livemode:false,type:'checkout.session.completed',data:{object:{id:'session',payment_status:options.paymentStatus || 'paid',payment_intent:'pi_test'}}}; }}; }
  }
- const env = {NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',STRIPE_SECRET_KEY:'fake',STRIPE_WEBHOOK_SECRET:'fake'};
+ const env = {NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_WEBHOOK_SECRET:'fake'};
  const mocks = {
   '../../../lib/post-links': links,
   './post-links': links,
@@ -70,7 +70,7 @@ function setup(name, payload, options = {}) {
  return {calls, post: body => route.POST({json:async()=>body, text:async()=>'',headers:new Headers({'stripe-signature':'fake','x-vercel-forwarded-for':'203.0.113.1'}),url:'https://app.invalid/api'})};
 }
 const base = {x:0,y:0,checkoutAttemptId:'test-request-123456',price_yen:100,title:'test',viewerId:'viewer',images:[{image_url:'image-unchanged',original_image_url:'original-unchanged'}]};
-for (const name of ['create-cell','create-checkout-session']) {
+for (const name of ['create-checkout-session']) {
  test(`${name}: invalid array and legacy links rejected before DB/Checkout`, async () => {
   for (const value of bad) for (const legacy of [false,true]) {
    const {calls,post} = setup(name);
