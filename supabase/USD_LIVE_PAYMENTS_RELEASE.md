@@ -20,11 +20,11 @@ Production-only Vercel settings prepared without redeploying:
 - STRIPE_MODE=live
 - STRIPE_PAYMENT_METHOD_CONFIGURATION=pmc_1SD7323TKHdctoxh6cKaZQCF
 - STRIPE_LIVE_WEBHOOK_SECRET: sensitive; stored directly from the live endpoint creation response.
-- STRIPE_LIVE_SECRET_KEY: **not yet supplied**. The account owner creates a restricted live API key and saves it as a sensitive Production variable. The Stripe OAuth connection used by the assistant does not issue the app's server key.
+- STRIPE_LIVE_SECRET_KEY: **saved by the owner; metadata confirmed 2026-12-25 JST**. Vercel reports type sensitive and target Production only (variable ID WYDMPVgKacuE2APU). The value was not read, copied or logged; key-prefix/account/permission acceptance by the running app is still unverified. The Stripe OAuth connection used by the assistant is separate from the app server credential.
 
 Keep the existing STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET for preview/test and rollback; do not overwrite them. Live code refuses a missing or test-prefix live key and refuses test-mode events/orders in live fulfillment. Only a restricted key for acct_1SD72X3TKHdctoxh should be used.
 
-The app calls Checkout Sessions create/list/retrieve/expire and Refunds create/list. Grant Checkout Sessions write, refund creation/write and charge/refund read as exposed in the Stripe key editor; do not grant unrelated Billing/Connect/Treasury access. Verify the actual restricted key's API permissions before reopening sales; if Stripe reports an insufficient resource permission, add only the permission named by that error. All previous automated and real sandbox session checks used the existing isolated test key, so they do not prove the future live key's permissions.
+The app calls Checkout Sessions create/list/retrieve/expire and Refunds create/list. The owner’s final key review screen showed exactly two write permissions: Checkout Sessions and Charges and Refunds. These cover Checkout creation/inspection/expiration, automatic conflict refunds and refund history; do not grant unrelated Billing/Connect/Treasury access. Verify the actual restricted key's API permissions before reopening sales; if Stripe reports an insufficient resource permission, add only the permission named by that error. All previous automated and real sandbox session checks used the existing isolated test key, so they do not prove the future live key's permissions.
 
 ## Live notification endpoint prepared
 
@@ -41,7 +41,7 @@ The app calls Checkout Sessions create/list/retrieve/expire and Refunds create/l
 1. Save the restricted live server key in Vercel Production. Verify its account and permissions without making a real payment.
 2. Confirm GitHub main and current production still match the baseline. Review preflight_usd_payments.sql on production. Match both function signatures/definitions before applying SQL; if they differ, stop and review.
 3. Set orders maintenance and redeploy the current production commit. Verify public admission is 503/maintenance and existing-order status still works. Confirm in-flight requests finished, or wait the documented maximum runtime plus DB timeout. Old test-mode open Checkout sessions must expire; do not replace their stored amounts or settle them with a live key.
-4. Obtain and verify a fresh manual production backup using PRODUCTION_MANUAL_BACKUP.md (completion marker, dump/roles hashes and pg_restore listing). Do not assume an older backup covers the latest data. Storage media is outside the DB dump.
+4. Obtain and verify a fresh manual production backup using the existing local procedure at C:/Users/81709/OneDrive/Desktop/appicel/supabase/PRODUCTION_MANUAL_BACKUP.md (completion marker, dump/roles hashes and pg_restore listing). Do not assume an older backup covers the latest data. Storage media is outside the DB dump.
 5. Apply migrations/202612250001_usd_payments.sql once. This is transactional, uses a five-second lock timeout, preserves rows and backs up the previous function definitions in an RLS-protected private table. Run inspect_usd_payments.sql: all boolean fields must be true. Record row counts before/after.
 6. Commit/review and fast-forward only the intended release to GitHub main. Wait for Vercel Production Ready; verify its commit and both public domains. Keep orders maintenance during validation.
 7. Verify the server key, 4 USD tariffs, signature rejection, real live notification delivery and payment/DB consistency. A live customer payment must not be claimed as tested unless actually authorized and completed. Live settings alone do not prove a successful paid publication.
@@ -64,3 +64,12 @@ Before any USD order exists, while orders maintenance is active, rollback_usd_pa
 No paid infrastructure subscription, R2 migration, Stripe Tax, automatic tax collection or Adaptive Pricing setting was enabled. Existing tax behavior is preserved. Seller/contact/legal placeholders still require the owner's actual details before real sales; this release does not invent them. Confirm tax treatment separately rather than assuming Stripe automatically calculates overseas tax.
 
 References: https://docs.stripe.com/keys/restricted-api-keys ; https://docs.stripe.com/webhooks ; https://vercel.com/docs/environment-variables/managing-environment-variables
+
+## 2026-12-25 JST — key saved, cutover pending
+
+- Confirmed Production-only secret storage through Vercel metadata, without decrypting or revealing the key.
+- GitHub main remains 7ef61ea7aa0c985f4e86cc5b74518f667bb25a14. Production remains READY on dpl_6x65QBMqxwrWE4Bg9mR7LDuw75Nz. No release deployment was triggered.
+- Production Supabase SQL Editor is signed out. The existing browser tab returns to project vrtykwkzihmrqfgucewr/sql/new after owner sign-in; the other Supabase tab targets the test project and must not be confused with production. No credentials or password-manager content were inspected.
+- Four PostgreSQL clients start as 17.11; the existing production CA file is present. No DB connection was made by the preparation check.
+- Latest completed local backup marker is 2026-12-12T17:15:54.514Z. This is not a fresh pre-cutover backup; a new validated backup remains necessary after admission is stopped and prior requests have drained.
+- Next dependency: owner signs into Supabase. Then run read-only preflight before maintenance, backup, migration and deployment. No SQL, admission-mode change or live payment was performed in this check.
