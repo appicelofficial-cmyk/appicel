@@ -1,6 +1,6 @@
 // Populate only with information supplied and approved by the operator.
 export const businessInformation={
- seller:"木村嘉希",operator:"木村嘉希",address:"福岡県福岡市中央区天神2丁目2番12号T&Jビルディング7F",phone:"090-6250-1544",email:"appicelofficial@gmail.com",effectiveDate:"",
+ seller:"木村嘉希",operator:"木村嘉希",address:"福岡県福岡市中央区天神2丁目2番12号T&Jビルディング7F",phone:"090-6250-1544",email:"appicelofficial@gmail.com",effectiveDate:"2026年12月27日",
  overseasDataHandling:"",retentionDetails:"",
 };
 export function businessField(marker:string){

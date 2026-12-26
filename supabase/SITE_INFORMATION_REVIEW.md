@@ -19,8 +19,8 @@
 
 ## Items still awaiting owner details/decisions
 
-- Inquiry hours are omitted (not listed among the statutory mail-order advertising items). Effective date remains blank.
-- Privacy statements for overseas data handling and detailed retention remain unconfirmed/blank, as before. The draft notice remains on legal policy pages; this edit is not a claim that all legal disclosures are complete.
+- Inquiry hours are omitted (not listed among the statutory mail-order advertising items). Effective date is 2026年12月27日 (the owner’s local date when requested).
+- Privacy statements for overseas data handling and detailed retention remain unconfirmed/blank, as before. The generic draft notice was removed at the owner’s request; this does not fill or certify the remaining disclosure fields.
 - Operator was informed that an email-first inquiry policy does not remove the requirement for a telephone number at which the operator can actually be reached. No commitment to a callback schedule was invented.
 
 Official references reviewed:

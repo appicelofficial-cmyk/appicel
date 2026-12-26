@@ -9,8 +9,7 @@ import {businessInformation} from "../../lib/business-information";
 import ServiceGuide from "./ServiceGuide";
 import PricingContent from "./PricingContent";
 
-// Business identity, contact details and legal policies require the operator's
-// supplied text. These draft pages deliberately contain no invented identity.
+// Business identity and contact details use the operator-supplied values.
 export default function InformationPage({section}:{section:InformationSection}){
  const {t,locale}=useLanguage(),entry=INFORMATION_LINKS.find(l=>l.section===section)!;
  return <main className="min-h-screen bg-black pb-12 text-white">
@@ -21,7 +20,6 @@ export default function InformationPage({section}:{section:InformationSection}){
    <Link href="/" className="inline-flex min-h-11 items-center text-sm text-zinc-400 underline">{t("盤面に戻る")}</Link>
    <h1 className="mt-4 text-2xl font-bold">{t(entry.title)}</h1>
    {section==="guide"?<ServiceGuide/>:section==="pricing"?<PricingContent/>:<>
-    {section!=="contact"&&<p role="status" className="my-6 rounded-xl border border-amber-900 bg-amber-950/30 p-4 text-sm leading-7 text-amber-200">{t("このページは確認用の案です。空欄の情報は確定後に記入します。")}</p>}
     {section==="contact"?<div className="mt-6"><p className="text-sm leading-7 text-zinc-300">{t("お問い合わせ・掲載の不具合・返金のご相談は、メールでご連絡ください。電話は常時応答できません。")}</p><dl className="divide-y divide-zinc-800">{[["メールアドレス",businessInformation.email]].map(([label,value])=><div key={label} className="py-4"><dt className="mb-2 font-semibold">{t(label)}</dt><dd aria-label={value||t("未入力")} className="min-h-7 border-b border-zinc-700 text-sm">{label==="メールアドレス"&&value?<a href={`mailto:${value}`} className="break-all underline">{value}</a>:value}</dd></div>)}</dl></div>:<>
       {locale!=="ja"&&<p className="mb-5 text-sm text-zinc-400">{t("法的文書の本文は日本語で表示しています。")}</p>}
       <LegalDocument text={legalCopy[section]} blankLabel={t("未入力")}/>
