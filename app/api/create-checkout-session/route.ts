@@ -126,10 +126,10 @@ export async function POST(request: Request) {
     if (!configuredKey) {
       return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
     }
+    const stripe = stripeClient();
     const attempt = await reservePostingAttempt(request, "create-checkout-session");
     if (!attempt.ok) return attempt.response;
     const supabaseAdmin = attempt.admin;
-    const stripe = stripeClient();
 
     const firstLink = finalLinks[0];
     const firstImage = finalImages[0];

@@ -15,6 +15,7 @@ export function expectedStripeLivemode() {
   const key = stripeSecretKey() || '';
   const live = /^(sk|rk)_live_/.test(key), test = /^(sk|rk)_test_/.test(key);
   if (!live && !test && process.env.APPICEL_ISOLATED_SANDBOX !== '1') throw Error('Stripe configuration unavailable');
+  if (test && process.env.NEXT_PUBLIC_SUPABASE_URL?.toLowerCase().includes('vrtykwkzihmrqfgucewr')) throw Error('Test payments cannot use the production database');
   if (process.env.STRIPE_MODE && process.env.STRIPE_MODE !== (live ? 'live' : 'test')) throw Error('Stripe environment mismatch');
   return live;
 }
