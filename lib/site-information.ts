@@ -1,5 +1,6 @@
 export const INFORMATION_LINKS=[
- {href:"/guide",title:"使い方",section:"guide"},
+ {href:"/guide",title:"Appicelとは",section:"guide"},
+ {href:"/pricing",title:"料金表",section:"pricing"},
  {href:"/terms",title:"利用規約",section:"terms"},
  {href:"/privacy",title:"プライバシーポリシー",section:"privacy"},
  {href:"/legal",title:"特定商取引法に基づく表記",section:"legal"},

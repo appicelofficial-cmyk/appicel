@@ -2,7 +2,7 @@ import {businessField} from "../../lib/business-information";
 
 function inline(text:string,blankLabel:string){
  return text.split(/(【[^】]*】|\*\*[^*]+\*\*)/g).map((part,i)=>{
-  if(part.startsWith("【")){const value=businessField(part);return value||<span key={i} data-unfilled-business-field="true" aria-label={blankLabel} className="inline-block min-h-5 min-w-20 border-b border-zinc-600 align-baseline"/>;}
+  if(part.startsWith("【")){const value=businessField(part);return (value&&part.includes("メールアドレス")?<a key={i} href={`mailto:${value}`} className="break-all underline">{value}</a>:value)||<span key={i} data-unfilled-business-field="true" aria-label={blankLabel} className="inline-block min-h-5 min-w-20 border-b border-zinc-600 align-baseline"/>;}
   if(part.startsWith("**"))return <strong key={i}>{part.slice(2,-2)}</strong>;
   return part;
  });
