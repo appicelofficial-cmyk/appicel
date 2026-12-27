@@ -39,3 +39,7 @@ SQLはprivateテーブル＋RLS・service専用RPCです。ブラウザへservic
 テストDBのみで停止(version=1)→再開(version=2)を実施。localhostの新規受付は通常時403（Originなし・Cookieなしの検証）、停止時503/maintenance、再開後403。停止時の動画・サムネイル不正入力は400、翻訳GETと既存注文の所有者なし確認は200。新規決済・画像/動画/サムネイルアップロード・コメント投稿は503。匿名の管理RPCと未ログイン管理APIは拒否され、履歴の記録も確認しました。現在のテスト状態は受付中(version=2)です。
 
 本番設定・本番DB・実決済・投稿データは変更していません。証跡はreview-artifacts/admin-admission/test-integration.json。次は本番プロジェクトへの同じ追加SQLの導入確認です。
+
+## 本番SQLの導入結果
+
+本番プロジェクトvrtykwkzihmrqfgucewrへの実行後、ユーザー共有のSQL Editor結果で7項目すべてtrue、currently_paused=false/current_version=0を確認しました。管理画面の配信後、新規受付の無認証・Originなし確認が403を返すことで、本番サーバーが共有設定を正常に読み取って受付中と判定していることを確認します。検証のために本番の受付状態を変更しません。
