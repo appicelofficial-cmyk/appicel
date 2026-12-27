@@ -1466,6 +1466,7 @@ export default function Home() {
       )}
 
       <div
+        data-board-area
         className="flex flex-col xl:flex-1 xl:min-h-0 overflow-visible xl:overflow-hidden"
       >
         <div
@@ -1507,7 +1508,7 @@ export default function Home() {
 
       </div>
 
-      <nav aria-label={t("スマホの閲覧モード")} className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
+      <nav data-board-controls aria-label={t("スマホの閲覧モード")} className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-zinc-800 bg-black/95 px-3 pt-2 md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
         <button type="button" aria-pressed={oneHandActive} aria-controls="appicel-board" onClick={toggleOneHandMode}
           className="min-h-12 flex-1 rounded-xl border border-zinc-600 bg-zinc-900 px-4 text-sm font-bold active:bg-zinc-700">
           {t(oneHandActive ? "通常の盤面に戻る" : "片手モード（4列）")}

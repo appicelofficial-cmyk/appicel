@@ -70,3 +70,27 @@ body {
 @media (prefers-reduced-motion: reduce) {
  .site-announcement-track { animation: none !important; min-width: 0; width: auto; padding-left: 0; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 }
+
+/* Mobile board panning must use the visible area above the mode controls.
+   Keep the controls in normal flow so banners, wrapping and safe-area insets
+   all reduce the actual viewport used by the existing pan/zoom bounds. */
+@media (max-width: 767px) {
+  main[data-view-mode="board"] {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  main[data-view-mode="board"] > [data-board-area] {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  main[data-view-mode="board"] #appicel-board {
+    height: 100%;
+  }
+  main[data-view-mode="board"] > [data-board-controls] {
+    position: static;
+    flex-shrink: 0;
+  }
+}
