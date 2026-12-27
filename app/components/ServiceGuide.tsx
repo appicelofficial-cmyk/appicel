@@ -18,6 +18,7 @@ export default function ServiceGuide(){
    <p>{t("Appicelは、32×32・全1,024セルの盤面に、画像・文章・リンクを期間限定で掲載できるサービスです。気になるセルを開いて、さまざまな投稿を閲覧できます。")}</p>
    <p>{t("閲覧は無料です。投稿は空きセルを選んでプランを購入すると掲載され、期間が終わると盤面から取り下げられます。")}</p>
    <p>{t("Appicelは、どなたでも会員登録なしで閲覧・投稿できます。アカウントの作成やログインは一切不要です。")}</p>
+   <p>{t("通常1日プランは、リリース記念キャンペーン中に限り無料で投稿できます。")}</p>
    <Link href="/pricing" className="inline-flex min-h-11 items-center rounded-lg border border-zinc-600 px-4 font-semibold text-white hover:bg-zinc-800">{t("料金表を見る")}</Link>
   </div>
   <h2 className="border-t border-zinc-800 pt-6 text-xl font-bold">{t("簡単な使い方")}</h2>

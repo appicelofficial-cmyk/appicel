@@ -77,6 +77,8 @@ function setup(options = {}) {
     }
   }
   const mocks={
+    '../../../lib/bounded-json':{boundedJson:async request=>request.json(),BodyError:class extends Error{}},
+    '../../../lib/campaign-store':{releaseCampaign:async()=>({enabled:false,version:0})},
     "./admission-store":{admissionPaused:async()=>false},stripe:Stripe,'@supabase/supabase-js':{createClient:()=>admin},'next/server':{
     NextResponse:{json:(data,init)=>({data,status:init?.status||200,headers:init?.headers,cookies:{set:()=>{}}})},
   }};
@@ -85,7 +87,7 @@ function setup(options = {}) {
     if(!compiled.has(file))compiled.set(file,ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText);
     const exports={};modules.set(file,exports);vm.runInNewContext(compiled.get(file),{exports,URL,Buffer,console:{info:line=>state.logs.push(JSON.parse(line))},process:{env},require:name=>name in mocks?mocks[name]:name.startsWith('.')?load(path.join(path.dirname(file),`${name}.ts`)):require(name)});return exports;}
   const request=(body={},headers={})=>({url:'https://app.invalid/api',headers:new Headers({cookie,origin:'https://app.invalid','stripe-signature':'fake','x-vercel-forwarded-for':'203.0.113.1',...headers}),json:async()=>body,text:async()=>''});
-  const body={x:0,y:0,title:'post',planId:'normal_1d',checkoutAttemptId:'request-key-123456',images:[{image_url:'image'}],links:[]};
+  const body={priceQuote:{version:0,amountMinor:100},x:0,y:0,title:'post',planId:'normal_1d',checkoutAttemptId:'request-key-123456',images:[{image_url:'image'}],links:[]};
   return {state,order,request,body,load,create:()=>load('app/api/create-checkout-session/route.ts').POST(request(body)),
     status:(action)=>load('app/api/checkout-status/route.ts')[action?'POST':'GET'](request({action})),
     webhook:()=>load('app/api/stripe-webhook/route.ts').POST(request())};

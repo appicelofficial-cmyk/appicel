@@ -66,6 +66,9 @@ function render(overrides={}) {
       if(name==='./components/SiteMenu')return {default:()=>null};
       if(name==='./components/AnnouncementBar')return {default:()=>null};
       if(name==='./components/MaintenanceNotice')return {default:()=>null};
+      if(name==='./components/CampaignOffer')return {default:()=>null};
+      if(name==='../lib/campaign-client')return {useReleaseCampaign:()=>({campaign:{enabled:false,version:0},campaignError:false,refreshCampaign:async()=>{}})};
+      if(name==='../lib/release-campaign')return require('./helpers/load-video-ts.cjs')()('lib/release-campaign.ts');
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};
       if(name==='../lib/image-upload-client')return {};

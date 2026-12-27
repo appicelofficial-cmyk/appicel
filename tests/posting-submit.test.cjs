@@ -24,7 +24,7 @@ const dependencies = ['videoFile','videoChecking','videoDraftRef','uploadPostVid
   'title', 'author', 'description', 'imageFiles', 'imagePreviews', 'croppedAreaPixels',
   'links', 'validatePostLinks', 'getCroppedImage', 'deletePassword', 'getViewerId',
   'commentsDisabled', 'checkoutDraftRef','refreshCheckout','crypto', 'fetch', 'alert', 'window', 'fetchCells', 'fetchPvRanking', ...setters];
-dependencies.push('t','locale','uploadCellImage','readPostingResponse','validatePostText');
+dependencies.push('campaign','campaignQuote','CAMPAIGN_UNAVAILABLE','refreshCampaign','t','locale','uploadCellImage','readPostingResponse','validatePostText');
 const exportsUI = {};
 vm.runInNewContext(ts.transpileModule(`export function createSubmitter(context: any) {
   const { ${dependencies.join(',')} } = context;
@@ -41,6 +41,7 @@ function setup(planId, imageCount, failAt) {
   const error = '回数が多くなっています。123秒後に再度お試しください。';
   const context = {
     validatePostText:require('./helpers/load-video-ts.cjs')()('lib/post-text.ts').validatePostText,
+    campaign:{enabled:false,version:0},campaignQuote:s=>({version:s.version,amountMinor:s.enabled?0:100}),CAMPAIGN_UNAVAILABLE:'料金未確認',refreshCampaign:async()=>{},
     t:value=>String(value),locale:'ja',
     videoFile:null,videoChecking:false,videoDraftRef:{current:null},uploadPostVideo:async()=>{state.videoUploads=(state.videoUploads||0)+1;return "11111111-1111-4111-8111-111111111111";},setVideoError:e=>state.videoError=e,setVideoProgress:()=>{},clearVideo:()=>{},
     editingSlotId:'11111111-1111-4111-8111-111111111111',setChoosingAnotherCell:v=>state.choosing=v,checkoutDraftRef:{current:null},refreshCheckout:async()=>{},crypto:require('node:crypto'),createCell: { x: 1, y: 1 }, savingCellRef: { current: false },
@@ -132,4 +133,18 @@ test('UI: text limit failures retain input and never initialize owner, upload im
  for(const overrides of [{title:'a'.repeat(61)},{author:'a'.repeat(41)},{description:'a'.repeat(1001)},{description:'a'+'\u0301'.repeat(5000)}]){
   const {context,state}=setup('normal_1d',1);Object.assign(context,overrides);await exportsUI.createSubmitter(context)();assert.equal(state.requests.length,0);assert.equal(state.resets.length,0);assert.equal(state.messages.length,1);assert.deepEqual(state.busy,[true,false]);
  }
+});
+
+test('UI: free launch submission includes the displayed quote and confirms publication without navigating to payment',async()=>{
+ const h=setup('normal_1d',1);h.context.campaign.enabled=true;const previous=h.context.fetch;
+ h.context.fetch=async(url,init)=>{if(url!=='/api/create-checkout-session')return previous(url,init);h.state.requests.push({url,init});return{ok:true,status:200,json:async()=>({status:'created',cellId:'free-cell'})};};
+ await exportsUI.createSubmitter(h.context)();
+ const request=h.state.requests.find(r=>r.url==='/api/create-checkout-session');assert.deepEqual(JSON.parse(request.init.body).priceQuote,{version:0,amountMinor:0});assert.equal(h.context.window.location.href,'');assert(h.state.messages.includes('無料で投稿しました。24時間掲載されます。'));assert(h.state.resets.some(r=>r.setter==='setCreateCell'&&r.value===null));
+});
+test('UI: an ended free quote stops for explicit resubmission with the updated $1 price; inputs are retained',async()=>{
+ const h=setup('normal_1d',1);h.context.campaign.enabled=true;const previous=h.context.fetch;let n=0;
+ h.context.refreshCampaign=async()=>{h.context.campaign.enabled=false;h.context.campaign.version=1;};
+ h.context.fetch=async(url,init)=>{if(url!=='/api/create-checkout-session')return previous(url,init);h.state.requests.push({url,init});n++;return n===1?{ok:false,status:409,json:async()=>({code:'pricing_changed',error:'price changed'})}:{ok:true,status:200,json:async()=>({url:'https://checkout.invalid'})};};
+ const save=exportsUI.createSubmitter(h.context);await save();assert.equal(n,1);assert.equal(h.context.window.location.href,'');assert.equal(h.state.resets.length,0);
+ await save();const submits=h.state.requests.filter(r=>r.url==='/api/create-checkout-session');assert.equal(n,2);assert.equal(JSON.parse(submits[0].init.body).priceQuote.amountMinor,0);assert.deepEqual(JSON.parse(submits[1].init.body).priceQuote,{version:1,amountMinor:100});assert.equal(h.context.window.location.href,'https://checkout.invalid');
 });

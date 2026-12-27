@@ -28,6 +28,9 @@ import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../li
 import { supabase } from "../lib/supabase";
 import { useLanguage, LanguageSelector, TranslationNotice, PublicText } from "../lib/language-client";
 
+import {useReleaseCampaign} from '../lib/campaign-client';
+import {campaignQuote,CAMPAIGN_UNAVAILABLE} from '../lib/release-campaign';
+import CampaignOffer from './components/CampaignOffer';
 import {PLANS as SALE_PLANS} from '../lib/plans';
 import {formatMoney} from '../lib/money';
 
@@ -116,6 +119,7 @@ export default function Home() {
   const [selectedCellLinks, setSelectedCellLinks] = useState<any[]>([]);
   const [description, setDescription] = useState("");
   const [selectedPlanId, setSelectedPlanId] = useState("normal_1d");
+  const {campaign,campaignError,refreshCampaign}=useReleaseCampaign();
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
 
@@ -1068,7 +1072,9 @@ export default function Home() {
 
     try {
       const currentPlan = PLANS[selectedPlanId as keyof typeof PLANS];
-      const isFreePlan = false;
+      const isFreePlan = selectedPlanId==="normal_1d"&&Boolean(campaign?.enabled);
+      if(selectedPlanId==="normal_1d"&&!campaign){alert(t(CAMPAIGN_UNAVAILABLE));return;}
+      const priceQuote=selectedPlanId==="normal_1d"&&campaign?campaignQuote(campaign):undefined;
 
       const checkedText = validatePostText({title,author,description},selectedPlanId.startsWith("premium_"));
       if (!checkedText.ok) { alert(t(checkedText.error)); return; }
@@ -1182,7 +1188,8 @@ export default function Home() {
 
         return requestBody;
       })();
-      checkoutDraftRef.current = requestBody;
+      const quotedRequest={...requestBody,priceQuote};
+      checkoutDraftRef.current = quotedRequest;
 
       const response = await fetch(
         "/api/create-checkout-session",
@@ -1191,7 +1198,7 @@ export default function Home() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(requestBody),
+          body: JSON.stringify(quotedRequest),
         }
       );
 
@@ -1199,6 +1206,7 @@ export default function Home() {
 
       if (!response.ok) {
         alert(t(result.error || "投稿に失敗しました"));
+        if(result.code==="pricing_changed")await refreshCampaign();
         if (response.status === 409 && (result.code === "editing_conflict" || result.code === "cell_busy")) {
           checkoutDraftRef.current = null;
           setChoosingAnotherCell(true);
@@ -1216,6 +1224,7 @@ export default function Home() {
 
       if (result.status) {
         await refreshCheckout(); fetchCells();
+        if (result.status === "created") { checkoutDraftRef.current=null;setCreateCell(null);alert(t("無料で投稿しました。24時間掲載されます。")); }
         if (result.status === "paid") { setCreateCell(null); alert(t("決済が完了し、投稿が反映されました。")); }
         return;
       }
@@ -1896,11 +1905,12 @@ export default function Home() {
             
               {Object.entries(PLANS).map(([id, plan]) => (
                 <option key={id} value={id}>
-                  {t(plan.label)} / {formatMoney(plan.amountMinor,plan.currency,locale)}
+                  {t(plan.label)} / {id==="normal_1d"?(campaign?(campaign.enabled?formatMoney(plan.amountMinor,plan.currency,locale)+" → "+t("リリース記念で無料"):formatMoney(plan.amountMinor,plan.currency,locale)):t(campaignError?CAMPAIGN_UNAVAILABLE:"料金を確認中...")):formatMoney(plan.amountMinor,plan.currency,locale)}
                 </option>
               ))}
             </select>
 
+            {selectedPlanId==="normal_1d"&&<CampaignOffer campaign={campaign} error={campaignError}/>}
             {selectedPlanId.startsWith("premium_") && <section className="mb-4 rounded border border-gray-700 p-3" aria-label={t("動画の添付")}>
               <p className="text-sm mb-2">{t("動画（任意）")}</p>
               <p className="text-xs text-gray-400 mb-2">{t(VIDEO_HELP)}</p>
@@ -2177,7 +2187,7 @@ export default function Home() {
 
             <button
               onClick={saveCell}
-              disabled={isSavingCell || videoChecking}
+              disabled={isSavingCell || videoChecking || (selectedPlanId==="normal_1d"&&!campaign)}
               className={`
                 bg-white
                 text-black
@@ -2196,7 +2206,7 @@ export default function Home() {
                 <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
               )}
 
-              {t(isSavingCell ? "決済ページを準備中..." : "決済へ進む")}
+              {t(selectedPlanId==="normal_1d"&&campaign?.enabled?(isSavingCell?"投稿しています...":"無料で投稿"):(isSavingCell?"決済ページを準備中...":"決済へ進む"))}
             </button>
           </div>
         </div>

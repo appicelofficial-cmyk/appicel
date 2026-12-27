@@ -40,10 +40,12 @@ function setup(name, payload, options = {}) {
  }
  const env = {NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_WEBHOOK_SECRET:'fake'};
  const mocks = {
+    '../../../lib/bounded-json':{boundedJson:async request=>request.json(),BodyError:class extends Error{}},
+    '../../../lib/campaign-store':{releaseCampaign:async()=>({enabled:false,version:0})},
     './admission-store':{admissionPaused:async()=>false},
   '../../../lib/post-links': links,
   './post-links': links,
-  '../../../lib/checkout-owner': {checkoutOwner:()=> 'owner'},
+  '../../../lib/checkout-owner': {checkoutOwner:()=> 'owner',sameOrigin:r=>r.headers.get('origin')===new URL(r.url).origin},
   'next/server': {NextResponse:{json:(data, options) => ({data,status:options?.status || 200,headers:options?.headers})}},
   '@supabase/supabase-js':{createClient:()=>({from:chain,rpc:async(name,args)=>{
    if(name==='consume_posting_attempt') return {data:{allowed:true,retry_after:0},error:null};
@@ -68,9 +70,9 @@ function setup(name, payload, options = {}) {
  mocks['../../../lib/checkout'] = load('lib/checkout.ts',mocks,env);
  mocks['../../../lib/posting-rate-limit'] = load('lib/posting-rate-limit.ts',mocks,env);
  const route = load(`app/api/${name}/route.ts`, mocks, env);
- return {calls, post: body => route.POST({json:async()=>body, text:async()=>'',headers:new Headers({'stripe-signature':'fake','x-vercel-forwarded-for':'203.0.113.1'}),url:'https://app.invalid/api'})};
+ return {calls, post: body => route.POST({json:async()=>body, text:async()=>'',headers:new Headers({origin:'https://app.invalid','stripe-signature':'fake','x-vercel-forwarded-for':'203.0.113.1'}),url:'https://app.invalid/api'})};
 }
-const base = {x:0,y:0,checkoutAttemptId:'test-request-123456',price_yen:100,title:'test',viewerId:'viewer',images:[{image_url:'image-unchanged',original_image_url:'original-unchanged'}]};
+const base = {x:0,y:0,checkoutAttemptId:'test-request-123456',priceQuote:{version:0,amountMinor:100},price_yen:100,title:'test',viewerId:'viewer',images:[{image_url:'image-unchanged',original_image_url:'original-unchanged'}]};
 for (const name of ['create-checkout-session']) {
  test(`${name}: invalid array and legacy links rejected before DB/Checkout`, async () => {
   for (const value of bad) for (const legacy of [false,true]) {

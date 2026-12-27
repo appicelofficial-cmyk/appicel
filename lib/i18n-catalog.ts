@@ -1,3 +1,4 @@
+import {campaignCatalogRows} from "./i18n-campaign-catalog";
 import {siteInformationCatalogRows} from "./i18n-site-information-catalog";
 import { postTextCatalogRows } from "./i18n-post-text-catalog";
 import { uploadCatalogRows } from "./i18n-upload-catalog";
@@ -142,4 +143,4 @@ export const catalogRows = [...baseRows.map(row=>{
  const extra=extras.get(row[0]);
  if(!extra||extra.length!==9)throw new Error(`Missing interface translations: ${row[0]}`);
  return [...row,...extra];
-}),...navigationCatalogRows,...uploadCatalogRows,...postTextCatalogRows,...siteInformationCatalogRows];
+}),...navigationCatalogRows,...uploadCatalogRows,...postTextCatalogRows,...siteInformationCatalogRows,...campaignCatalogRows];

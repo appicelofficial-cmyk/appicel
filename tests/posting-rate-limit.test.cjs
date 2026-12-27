@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const compiled = new Map();
 const scopes = ['create-checkout-session', 'upload-cell-image'];
 const valid = {
-  x:0,y:0,checkoutAttemptId:'test-request-123456',title: 'test', viewerId: 'viewer', planId: 'normal_free_1d',
+  x:0,y:0,checkoutAttemptId:'test-request-123456',priceQuote:{version:0,amountMinor:100},title: 'test', viewerId: 'viewer', planId: 'normal_free_1d',
   links: [{ link_type: 'other', link_url: 'example.com' }],
   images: [{ image_url: 'image', original_image_url: 'original' }],
 };
@@ -88,8 +88,10 @@ function setup(options = {}) {
     }
   }
   const mocks = {
+    '../../../lib/bounded-json':{boundedJson:async request=>request.json(),BodyError:class extends Error{}},
+    '../../../lib/campaign-store':{releaseCampaign:async()=>({enabled:false,version:0})},
     './admission-store':{admissionPaused:async()=>false},
-    '../../../lib/checkout-owner':{checkoutOwner:()=> 'a'.repeat(64)},
+    '../../../lib/checkout-owner':{checkoutOwner:()=> 'a'.repeat(64),sameOrigin:r=>r.headers.get('origin')===new URL(r.url).origin},
     '@supabase/supabase-js': { createClient: () => admin },
     'next/server': { NextResponse: { json: (data, init) => ({ data, status: init?.status || 200, headers: init?.headers }) } },
     stripe: Stripe,

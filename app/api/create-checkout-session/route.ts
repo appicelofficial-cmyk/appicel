@@ -1,3 +1,7 @@
+import {releaseCampaign} from "../../../lib/campaign-store";
+import {acceptsCampaignQuote,CAMPAIGN_PRICE_CHANGED} from "../../../lib/release-campaign";
+import {sameOrigin} from "../../../lib/checkout-owner";
+import {boundedJson,BodyError} from "../../../lib/bounded-json";
 import { validatePostText } from "../../../lib/post-text";
 import { maintenanceResponse } from "../../../lib/maintenance";
 import { checkoutOwner } from "../../../lib/checkout-owner";
@@ -17,7 +21,8 @@ export async function POST(request: Request) {
   const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   try {
-    const body = await request.json();
+    if(!sameOrigin(request))return NextResponse.json({error:"送信元を確認できません。"},{status:403});
+    const body = await boundedJson(request,131072);
 
     const {
       x,
@@ -35,7 +40,7 @@ export async function POST(request: Request) {
 
     const owner = checkoutOwner(request);
     if (!owner) return NextResponse.json({ error: "決済の準備をやり直してください。" }, { status: 409 });
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 31 || y < 0 || y > 31 ||
+    if (typeof x!=="number" || typeof y!=="number" || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 31 || y < 0 || y > 31 ||
         typeof body.checkoutAttemptId !== "string" || !/^[a-zA-Z0-9-]{16,80}$/.test(body.checkoutAttemptId)) {
       return NextResponse.json({ error: "セルまたは決済リクエストが正しくありません。" }, { status: 400 });
     }
@@ -122,12 +127,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const configuredKey = stripeSecretKey();
+    const campaign=selectedPlanId==="normal_1d"?await releaseCampaign():null;
+    if(campaign&&!acceptsCampaignQuote(body.priceQuote,campaign))return NextResponse.json({code:"pricing_changed",error:CAMPAIGN_PRICE_CHANGED},{status:409});
+    const isFree=Boolean(campaign?.enabled);
+    const configuredKey = isFree ? "free" : stripeSecretKey();
     if (!configuredKey) {
       return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
     }
-    const stripe = stripeClient();
-    const attempt = await reservePostingAttempt(request, "create-checkout-session");
+    const attempt = await reservePostingAttempt(request, isFree?"create-cell":"create-checkout-session");
     if (!attempt.ok) return attempt.response;
     const supabaseAdmin = attempt.admin;
 
@@ -156,9 +163,10 @@ export async function POST(request: Request) {
       plan_label: plan.label,
       is_premium: plan.isPremium,
       price_yen: 0,
-      amount_minor: plan.amountMinor,
+      amount_minor: isFree?0:plan.amountMinor,
+      ...(campaign?{release_campaign_version:campaign.version}:{}),
       currency: plan.currency,
-      payment_livemode: expectedStripeLivemode(),
+      ...(isFree?{}:{payment_livemode:expectedStripeLivemode()}),
       rental_days: plan.rentalDays,
       viewer_id: String(viewerId || "").trim(),
       comments_enabled: commentsEnabled,
@@ -174,12 +182,22 @@ export async function POST(request: Request) {
       passwordHash = await hashDeletePassword(finalDeletePassword, passwordSalt);
     }
 
+    if(isFree&&campaign){
+      const result=await rpc(supabaseAdmin,"publish_release_cell",{p_payload:cellPayload,p_owner_hash:owner,p_ip_hash:attempt.ipHash,p_request_key:body.checkoutAttemptId,p_expected_version:campaign.version,p_password_hash:passwordHash,p_salt:passwordSalt});
+      if(result.status==="created")return NextResponse.json({ok:true,status:"created",cellId:result.cell_id},{headers:{"Cache-Control":"no-store"}});
+      if(result.status==="pricing_changed")return NextResponse.json({code:"pricing_changed",error:CAMPAIGN_PRICE_CHANGED},{status:409});
+      if(result.status==="daily_limit")return NextResponse.json({code:"daily_limit",error:"無料投稿は同じブラウザ・接続元それぞれ24時間に3件までです。"},{status:429});
+      if(result.status==="editing_conflict")return NextResponse.json({code:"editing_conflict",error:"ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。"},{status:409});
+      return NextResponse.json({code:result.status==="busy"?"cell_busy":result.status,error:result.status==="owner_limit"?"決済中のセルがあります。先に再開またはキャンセルしてください。":"このセルは投稿済み、または決済手続き中です。"},{status:409});
+    }
+    const stripe=stripeClient();
     const reserved = await rpc(supabaseAdmin, "reserve_checkout_cell", {
       p_payload: cellPayload, p_owner_hash: owner, p_ip_hash: attempt.ipHash,
       p_request_key: body.checkoutAttemptId,
       p_origin: new URL(request.url).origin,
       p_password_hash: passwordHash, p_salt: passwordSalt,
     });
+    if(reserved.status==="pricing_changed")return NextResponse.json({code:"pricing_changed",error:CAMPAIGN_PRICE_CHANGED},{status:409});
     if (reserved.status === "video_preparing") return NextResponse.json({ code: "video_preparing", error: "動画とサムネイルの準備完了後に再試行してください。" }, { status: 409 });
     if (reserved.status === "video_conflict") return NextResponse.json({ code: "video_conflict", error: "動画を再準備してください。入力内容は保持しています。" }, { status: 409 });
     if (reserved.status === "editing_conflict") return NextResponse.json({ code: "editing_conflict", error: "ほかのユーザーが編集中です。入力を保持して別の空きセルを選べます。" }, { status: 409 });
@@ -211,7 +229,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "この決済は終了しています。決済状況を確認してください。" }, { status: 409 });
     }
     return NextResponse.json({ ok: true, url: session.url });
-  } catch {
+  } catch (error) {
+    if(error instanceof BodyError)return NextResponse.json({error:"入力内容または容量を確認してください。"},{status:error.status});
     return NextResponse.json({ error: POSTING_UNAVAILABLE }, { status: 503 });
   }
 }
