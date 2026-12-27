@@ -44,7 +44,7 @@ manifestに記載したファイルだけが公開レビュー対象。app/lib/p
 1. 本番DBの復元可能なバックアップと現在の配信版を確保する。既存本番のWebhook endpointがenabled、正しいURL、snapshot形式でcompleted/async_payment_succeeded/expiredを購読していることを読み取り確認する。秘密値Revealや購読変更は不要。
 2. 本候補を `APPICEL_MAINTENANCE_MODE=all` で配信し、全インスタンス切替と旧リクエストのdrainを確認する。新規投稿・決済・画像・削除・コメント・PV・Webhook・payment-result・checkout-statusのGET/POSTは503になる。公開board-availabilityは読取り経路。設定変更に再配信が必要な基盤では各段階で再配信し、全インスタンスの反映を待つ。
 3. 全体停止が有効な状態で、上記直前SQL → migration1本 → 直後SQLを実行する。新しい実利用注文がこの準備後に発生している場合だけ、その新規分の未完了決済を確認する。解決済み旧7件は調べ直さない。
-4. `orders` に切り替え、全インスタンス反映後、Webhook・payment-result・checkout-statusの自然な処理再開を監視する。この段階はGETの確定やstatus POSTの取消/再開によるDB/Stripe変更を許可する。一般の新規受付は停止を維持する。Stripe配送503からの自然再送を確認し、手動再送や追加テスト決済は自動実行しない。
+4. `orders` に切り替え、全インスタンス反映後、Webhook・payment-result・checkout-statusの自然な処理再開を監視する。この段階はGETの確定やstatus POSTの取消/再開によるDB/Stripe変更を許可する。一般の新規受付は停止を維持する。 現行コードの `orders` は既存動画・サムネイル・公開文章の翻訳・PV記録も継続する（`MAINTENANCE_VIEWING.md` 参照）。PV/翻訳キャッシュ等のDB更新が続くため、DB全書込み停止として扱わない。Stripe配送503からの自然再送を確認し、手動再送や追加テスト決済は自動実行しない。
 5. 台帳・盤面・残数が整合し、配送/決済に異常がなければ `normal` へ切り替える。新規受付再開後、409/429/503、hold期限、残数、Webhook未反映paid・返金失敗を監視する。旧タブには更新を案内する。
 
 `all` は受付時のgateであり、開始済み処理の強制中断ではない。旧workerが残った状態でDBを変更しない。既存Hosted Checkoutもgateだけでは停止しない。今回のローカルHTTP成功は、本番基盤での切替・drain完了の代替ではない。

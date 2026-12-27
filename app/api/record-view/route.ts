@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = maintenanceResponse("view");
   if (maintenance) return maintenance;
   let body: unknown;
   try {

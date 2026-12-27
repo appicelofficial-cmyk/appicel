@@ -4,9 +4,9 @@ import { isLocale } from "../../../lib/i18n";
 import { translationConfigured,translatePublicContent,validTranslationItem } from "../../../lib/content-translation";
 import { maintenanceResponse } from "../../../lib/maintenance";
 export const runtime="nodejs";
-export async function GET(){const stopped=maintenanceResponse("public");if(stopped)return stopped;return NextResponse.json({available:translationConfigured()},{headers:{"Cache-Control":"no-store"}});}
+export async function GET(){const stopped=maintenanceResponse("view");if(stopped)return stopped;return NextResponse.json({available:translationConfigured()},{headers:{"Cache-Control":"no-store"}});}
 export async function POST(request:Request){
- const stopped=maintenanceResponse("public");if(stopped)return stopped;
+ const stopped=maintenanceResponse("view");if(stopped)return stopped;
  const headers={"Cache-Control":"no-store"};
  if(!sameOrigin(request))return NextResponse.json({error:"origin"},{status:403,headers});
  if(!translationConfigured())return NextResponse.json({error:"translation_not_configured"},{status:503,headers});

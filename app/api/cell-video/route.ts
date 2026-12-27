@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { maintenanceResponse } from "../../../lib/maintenance";
 import { isVideoId, VIDEO_BUCKET } from "../../../lib/video-policy";
 export async function POST(request: Request) {
-  const stopped = maintenanceResponse("public"); if (stopped) return stopped;
+  const stopped = maintenanceResponse("view"); if (stopped) return stopped;
   const headers = { "Cache-Control": "no-store" };
   try {
     const { cellId } = await request.json();
