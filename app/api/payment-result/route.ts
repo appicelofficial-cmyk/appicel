@@ -5,7 +5,7 @@ import {expectedStripeLivemode} from "../../../lib/stripe-config";
 import { checkoutOwner } from "../../../lib/checkout-owner";
 
 export async function GET(request: Request) {
-  const maintenance = maintenanceResponse("orders");
+  const maintenance = await maintenanceResponse("orders");
   if (maintenance) return maintenance;
   const headers = { "Cache-Control": "no-store" };
   try {

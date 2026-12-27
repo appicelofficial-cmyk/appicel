@@ -14,7 +14,7 @@ import {stripeClient, stripeSecretKey, expectedStripeLivemode, orderInStripeEnvi
 
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   try {
     const body = await request.json();

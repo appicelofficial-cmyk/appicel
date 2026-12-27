@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { checkoutOwner, sameOrigin } from "../../../lib/checkout-owner";
 import { maintenanceResponse } from "../../../lib/maintenance";
 export async function POST(request: Request) {
- const maintenance = maintenanceResponse("public"); if (maintenance) return maintenance;
+ const maintenance = await maintenanceResponse("public"); if (maintenance) return maintenance;
  if (!sameOrigin(request)) return NextResponse.json({error:"編集状態を確認できません。"},{status:403});
  try {
   const owner = checkoutOwner(request); const body = await request.json();

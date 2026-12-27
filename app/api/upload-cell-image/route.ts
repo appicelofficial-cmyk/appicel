@@ -31,7 +31,7 @@ function getContentType(format: string) {
 }
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   try {
     // -----------------------------

@@ -46,10 +46,10 @@ async function handle(request: Request, action: "cancel" | "resume" | null) {
   }
 }
 export async function GET(request: Request) {
-  const maintenance = maintenanceResponse("orders");
+  const maintenance = await maintenanceResponse("orders");
   if (maintenance) return maintenance; return handle(request, null); }
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("orders");
+  const maintenance = await maintenanceResponse("orders");
   if (maintenance) return maintenance;
   try {
     const { action } = await request.json();

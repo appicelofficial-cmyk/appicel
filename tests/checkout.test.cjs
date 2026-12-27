@@ -76,7 +76,8 @@ function setup(options = {}) {
       this.refunds={create:async(params,request)=>{state.refunds.push({params,request});if(options.refundFails)throw Error('private');return {id:'re_test',status:'succeeded'};}};
     }
   }
-  const mocks={stripe:Stripe,'@supabase/supabase-js':{createClient:()=>admin},'next/server':{
+  const mocks={
+    "./admission-store":{admissionPaused:async()=>false},stripe:Stripe,'@supabase/supabase-js':{createClient:()=>admin},'next/server':{
     NextResponse:{json:(data,init)=>({data,status:init?.status||200,headers:init?.headers,cookies:{set:()=>{}}})},
   }};
   const modules=new Map();

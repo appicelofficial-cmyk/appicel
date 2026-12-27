@@ -40,6 +40,7 @@ function setup(name, payload, options = {}) {
  }
  const env = {NODE_ENV:'production',VERCEL:'1',NEXT_PUBLIC_SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake',STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_WEBHOOK_SECRET:'fake'};
  const mocks = {
+    './admission-store':{admissionPaused:async()=>false},
   '../../../lib/post-links': links,
   './post-links': links,
   '../../../lib/checkout-owner': {checkoutOwner:()=> 'owner'},

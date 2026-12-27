@@ -88,6 +88,7 @@ function setup(options = {}) {
     }
   }
   const mocks = {
+    './admission-store':{admissionPaused:async()=>false},
     '../../../lib/checkout-owner':{checkoutOwner:()=> 'a'.repeat(64)},
     '@supabase/supabase-js': { createClient: () => admin },
     'next/server': { NextResponse: { json: (data, init) => ({ data, status: init?.status || 200, headers: init?.headers }) } },

@@ -6,7 +6,7 @@ function setup({mode='orders',published=true,expiresIn=3600}={}){
  const state={clients:0,calls:[],signed:[],translations:0};
  const bucket={info:async()=>({data:{contentType:'image/jpeg'},error:null}),createSignedUrl:async(path,ttl)=>{state.signed.push({path,ttl});return{data:{signedUrl:'https://storage.invalid/'+path},error:null}}};
  const admin={storage:{from:()=>bucket},rpc:async(name,args)=>{state.calls.push({name,args});return{data:name==='record_cell_view'?true:published?{path:id+'/video.mp4',expires_at:new Date(Date.now()+expiresIn*1000).toISOString()}:null,error:null}}};
- const load=makeLoader({'next/server':require('next/server'),'@supabase/supabase-js':{createClient:()=>{state.clients++;return admin}},
+ const load=makeLoader({'../../../lib/admission-store':{admissionPaused:async()=>false},'./admission-store':{admissionPaused:async()=>false},'next/server':require('next/server'),'@supabase/supabase-js':{createClient:()=>{state.clients++;return admin}},
   '../../../lib/checkout-owner':{sameOrigin:r=>r.headers.get('origin')===new URL(r.url).origin,checkoutOwner:()=>null},
   '../../../lib/content-translation':{translationConfigured:()=>true,validTranslationItem:x=>x.kind==='cell'&&x.field==='title',translatePublicContent:async()=>{state.translations++;return[{source:'title',text:'translated',status:'translated'}]}}},
  {process:{env},Request,File,FormData});
@@ -14,10 +14,10 @@ function setup({mode='orders',published=true,expiresIn=3600}={}){
  return {load,env,state,request};
 }
 
-test('normal/unset and orders admit viewing; all and unknown modes block before dependencies',()=>{
+test('normal/unset and orders admit viewing; all and unknown modes block before dependencies',async()=>{
  const s=setup(),gate=s.load('lib/maintenance.ts');
- for(const mode of ['normal',undefined,'orders']){if(mode===undefined)delete s.env.APPICEL_MAINTENANCE_MODE;else s.env.APPICEL_MAINTENANCE_MODE=mode;assert.equal(gate.maintenanceResponse('view'),null);assert.equal(gate.maintenanceResponse('orders'),null);assert.equal(gate.maintenanceResponse('public')?.status,mode==='orders'?503:undefined);}
- for(const mode of ['all','typo']){s.env.APPICEL_MAINTENANCE_MODE=mode;for(const kind of ['public','view','orders'])assert.equal(gate.maintenanceResponse(kind).status,503);}
+ for(const mode of ['normal',undefined,'orders']){if(mode===undefined)delete s.env.APPICEL_MAINTENANCE_MODE;else s.env.APPICEL_MAINTENANCE_MODE=mode;assert.equal(await gate.maintenanceResponse('view'),null);assert.equal(await gate.maintenanceResponse('orders'),null);assert.equal((await gate.maintenanceResponse('public'))?.status,mode==='orders'?503:undefined);}
+ for(const mode of ['all','typo']){s.env.APPICEL_MAINTENANCE_MODE=mode;for(const kind of ['public','view','orders'])assert.equal((await gate.maintenanceResponse(kind)).status,503);}
 });
 
 test('orders: active published video and its image thumbnail remain accessible with bounded signed URLs',async()=>{

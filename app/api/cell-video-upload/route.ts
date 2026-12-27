@@ -8,7 +8,7 @@ import { rpc } from "../../../lib/checkout";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
-  const stopped = maintenanceResponse("public"); if (stopped) return stopped;
+  const stopped = await maintenanceResponse("public"); if (stopped) return stopped;
   if (!sameOrigin(request)) return NextResponse.json({ error: "送信元を確認できません。" }, { status: 403 });
   try {
     const owner = checkoutOwner(request);

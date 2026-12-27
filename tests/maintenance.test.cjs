@@ -13,6 +13,7 @@ function setup(mode){
  q.single=async()=>result();q.maybeSingle=async()=>result();q.then=(yes,no)=>Promise.resolve(result()).then(yes,no);return q;}};}
  const cache={};function load(file){file=path.resolve(file);if(cache[file])return cache[file];const exports={};cache[file]=exports;
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,{exports,process:{env},Response,URL,Date,console,require(name){
+ if(name.endsWith('/admission-store'))return {admissionPaused:async()=>Boolean(state.paused)};
  if(name==='next/server')return {NextResponse:Response};
  if(name==='@supabase/supabase-js')return {createClient:client};
  if(name==='stripe')return class{constructor(){this.webhooks={constructEvent(...args){state.signed++;return sdk.webhooks.constructEvent(...args)}};this.refunds={create(){state.refunds++;throw Error('unexpected refund')}}}};
@@ -31,6 +32,8 @@ test('every published handler rejects before body, DB, storage, rate limit or St
 });
 test('orders phase rejects new submissions and uploads before reading a request',async()=>{for(const dir of dirs.filter(x=>!['stripe-webhook','payment-result','checkout-status','cleanup-cell-videos','cell-video','record-view','translate-content'].includes(x))){const s=setup('orders');const r=await s.load('app/api/'+dir+'/route.ts').POST(new Proxy({}, {get(){throw Error('request touched before gate')}}));assert.equal(r.status,503);assert.equal(r.headers.get('retry-after'),'60');assert.equal((await r.json()).code,'maintenance');assert.equal(s.state.clients,0)}});
 test('normal and unset admit; mode is checked on each request; already admitted work can finish',async()=>{
- const s=setup('normal'),gate=s.load('lib/maintenance.ts');assert.equal(gate.maintenanceResponse(),null);s.env.APPICEL_MAINTENANCE_MODE='all';assert.equal(gate.maintenanceResponse().status,503);delete s.env.APPICEL_MAINTENANCE_MODE;assert.equal(gate.maintenanceResponse(),null);
- let finish;const pending=new Promise(r=>finish=r);const work=(async()=>{if(gate.maintenanceResponse())return;await pending;s.state.writes++})();s.env.APPICEL_MAINTENANCE_MODE='all';finish();await work;assert.equal(s.state.writes,1);
+ const s=setup('normal'),gate=s.load('lib/maintenance.ts');assert.equal(await gate.maintenanceResponse(),null);s.env.APPICEL_MAINTENANCE_MODE='all';assert.equal((await gate.maintenanceResponse()).status,503);delete s.env.APPICEL_MAINTENANCE_MODE;assert.equal(await gate.maintenanceResponse(),null);
+ let finish;const pending=new Promise(r=>finish=r);const work=(async()=>{if(await gate.maintenanceResponse())return;await pending;s.state.writes++})();s.env.APPICEL_MAINTENANCE_MODE='all';finish();await work;assert.equal(s.state.writes,1);
 });
+
+test('admin pause applies to every new-submission route before touching the request',async()=>{for(const dir of dirs.filter(x=>!['stripe-webhook','payment-result','checkout-status','cleanup-cell-videos','cell-video','record-view','translate-content'].includes(x))){const s=setup('normal');s.state.paused=true;const response=await s.load('app/api/'+dir+'/route.ts').POST(new Proxy({}, {get(){throw Error('Request touched before shared gate')}}));assert.equal(response.status,503);assert.equal(s.state.clients,0);}});

@@ -21,7 +21,7 @@ function deletion(options={}){
   if(table==='cell_delete_passwords'){state.read++;return {select:()=>({eq:()=>({maybeSingle:async()=>({data:options.missing?null:{salt,password_hash:legacy},error:null})})})};}
   return {delete:()=>({eq:async()=>{state.deleted++;return {error:null};}})};
  }};
- const api=load({'@supabase/supabase-js':{createClient:()=>admin}},{Request,Headers,process:{env:{...env,...options.env}}})('app/api/user-delete-cell/route.ts');
+ const api=load({'./admission-store':{admissionPaused:async()=>false},'@supabase/supabase-js':{createClient:()=>admin}},{Request,Headers,process:{env:{...env,...options.env}}})('app/api/user-delete-cell/route.ts');
  const post=(body={cellId:cell,deletePassword:'wrong'},headers={})=>api.POST(new Request('https://app.invalid/api/user-delete-cell',{method:'POST',headers:{Origin:'https://app.invalid','x-vercel-forwarded-for':'203.0.113.1',...headers},body:typeof body==='string'?body:JSON.stringify(body)}));
  return {post,state,calls};
 }
@@ -84,7 +84,7 @@ test('PV repair preserves history, blocks direct writes and deduplicates by view
 test('every uploaded image is decoded, oriented and stripped of EXIF before Storage',async()=>{
  const sharp=require('sharp');let uploaded;
  const admin={storage:{from:()=>({upload:async(p,b)=>{uploaded=b;return {error:null};},getPublicUrl:()=>({data:{publicUrl:'https://fixture.invalid/image'}})})}};
- const api=load({'../../../lib/posting-rate-limit':{reservePostingAttempt:async()=>({ok:true,admin}),POSTING_UNAVAILABLE:'unavailable'}},{File,Request,process:{env:{NEXT_PUBLIC_SITE_URL:'https://app.invalid'}}})('app/api/upload-cell-image/route.ts');
+ const api=load({'./admission-store':{admissionPaused:async()=>false},'../../../lib/posting-rate-limit':{reservePostingAttempt:async()=>({ok:true,admin}),POSTING_UNAVAILABLE:'unavailable'}},{File,Request,process:{env:{NEXT_PUBLIC_SITE_URL:'https://app.invalid'}}})('app/api/upload-cell-image/route.ts');
  const input=await sharp({create:{width:8,height:4,channels:3,background:'red'}}).jpeg().withMetadata({orientation:6}).withExifMerge({IFD0:{Artist:'PRIVATE-FIXTURE'}}).toBuffer();
  const post=async bytes=>{const f=new FormData();f.set('file',new File([bytes],'photo.jpg',{type:'image/jpeg'}));return api.POST(new Request('https://app.invalid/api/upload-cell-image',{method:'POST',headers:{Origin:'https://app.invalid'},body:f}));};
  assert.equal((await post(input)).status,200);const meta=await sharp(uploaded).metadata();assert.equal(meta.exif,undefined);assert.equal(meta.xmp,undefined);assert.equal(meta.orientation,undefined);assert.equal(meta.width,4);assert.equal(meta.height,8);assert.notDeepEqual(input,uploaded);
@@ -93,7 +93,7 @@ test('every uploaded image is decoded, oriented and stripped of EXIF before Stor
 
 test('PV ingress ignores custom spoofable headers on Vercel and canonicalizes equivalent IP forms',async()=>{
  const calls=[],admin={rpc:async(n,a)=>{calls.push(a);return {data:true,error:null};}};
- const api=load({'@supabase/supabase-js':{createClient:()=>admin}},{Request,process:{env:{...env,PV_TRUSTED_IP_HEADER:'x-spoofed'}}})('app/api/record-view/route.ts');
+ const api=load({'./admission-store':{admissionPaused:async()=>false},'@supabase/supabase-js':{createClient:()=>admin}},{Request,process:{env:{...env,PV_TRUSTED_IP_HEADER:'x-spoofed'}}})('app/api/record-view/route.ts');
  for(const ip of ['203.0.113.1','::ffff:203.0.113.1','::ffff:cb00:7101']){
   assert.equal((await api.POST(new Request('https://app.invalid/api/record-view',{method:'POST',headers:{'x-vercel-forwarded-for':ip,'x-spoofed':crypto.randomUUID()},body:JSON.stringify({cellId:cell,viewerId:crypto.randomUUID()})}))).status,200);
  }
@@ -105,14 +105,14 @@ test('logout revokes the copied cookie on every management route while another s
  const revoked=new Set();let broken=false;
  const version=crypto.randomUUID(),state={enabled:true,version,recovery_remaining:10};
  const admin={rpc:async(n,a)=>{if(broken)return {data:null,error:{message:'private'}};return {data:n==='support_mfa_state'?state:n==='support_session_active'?!revoked.has(a.p_hash):n==='support_session_revoke'?(revoked.add(a.p_hash),true):null,error:null};}};
- const loader=load({'@supabase/supabase-js':{createClient:()=>admin}},{Request,Headers,process:{env}}),auth=loader('lib/support-auth.ts'),api=loader('app/api/support/session/route.ts'),base='https://app.invalid';
+ const loader=load({'./admission-store':{admissionPaused:async()=>false},'@supabase/supabase-js':{createClient:()=>admin}},{Request,Headers,process:{env}}),auth=loader('lib/support-auth.ts'),api=loader('app/api/support/session/route.ts'),base='https://app.invalid';
  const cookie=()=>{const c=auth.supportCookie(new Request(base),false,{epoch:version,assurance:'mfa'});return c.name+'='+c.value;};
  const first=cookie(),other=cookie(),request=(path,method,session=first)=>new Request(base+'/api/'+path,{method,headers:{Origin:base,cookie:session},...(method==='GET'?{}:{body:'{}'})});
  assert.equal((await (await api.GET(request('support/session','GET'))).json()).authenticated,true);
  assert.equal((await api.DELETE(request('support/session','DELETE'))).status,200);
  assert.equal((await (await api.GET(request('support/session','GET'))).json()).authenticated,false);
  assert.equal(await auth.authorizedSupportSession(request('support/session','GET',other)),true);
- for(const route of ['support/search','support/case','support/desk','support/cells','support/monitor-setup','support/mfa','support/announcement','admin-delete-cell'])assert.equal((await loader('app/api/'+route+'/route.ts').POST(request(route,'POST'))).status,401,route);
+ for(const route of ['support/search','support/case','support/desk','support/cells','support/monitor-setup','support/mfa','support/announcement','support/admission','admin-delete-cell'])assert.equal((await loader('app/api/'+route+'/route.ts').POST(request(route,'POST'))).status,401,route);
  assert.equal((await loader('app/api/support/mfa/route.ts').GET(request('support/mfa','GET'))).status,401);
  broken=true;assert.equal(await auth.authorizedSupportSession(request('support/session','GET',other)),false);
  const failed=await api.DELETE(request('support/session','DELETE',other));assert.equal(failed.status,503);assert.equal(failed.headers.get('set-cookie'),null);

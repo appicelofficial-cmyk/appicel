@@ -7,7 +7,7 @@ import {assertStripeEnvironment,stripeWebhookSecret} from '../../../lib/stripe-c
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("orders");
+  const maintenance = await maintenanceResponse("orders");
   if (maintenance) return maintenance;
   let auditedEventId: string | undefined;
   const audit = (outcome: string, status = 200) => { if (auditedEventId) webhookAudit(auditedEventId, outcome, status); };

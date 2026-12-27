@@ -12,7 +12,7 @@ const reply = (body: unknown, status = 200, headers = {}) => NextResponse.json(b
 const invalid = () => reply({error: "パスワードが正しくありません。"}, 401);
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   if (!sameOrigin(request)) return reply({error: "送信元を確認できません。"}, 403);
   try {

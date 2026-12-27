@@ -11,7 +11,7 @@ function fail(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   let input: unknown;
   try {

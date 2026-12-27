@@ -14,7 +14,7 @@ function fail(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const maintenance = maintenanceResponse("public");
+  const maintenance = await maintenanceResponse("public");
   if (maintenance) return maintenance;
   if(!sameOrigin(request))return fail("送信元を確認できません。",403);
   if(!await authorizedSupportSession(request))return fail("管理者ログインが必要です。",401);

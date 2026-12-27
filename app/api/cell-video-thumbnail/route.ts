@@ -9,7 +9,7 @@ import { normalizeVideoThumbnail, THUMBNAIL_MAX_BYTES, videoThumbnailPath } from
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
-  const stopped = maintenanceResponse("view"); if (stopped) return stopped;
+  const stopped = await maintenanceResponse("view"); if (stopped) return stopped;
   try {
     const id = new URL(request.url).searchParams.get("cellId");
     if (!isVideoId(id)) return new NextResponse(null, { status: 400, headers });
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   } catch { return new NextResponse(null, { status: 503, headers }); }
 }
 export async function POST(request: Request) {
-  const stopped = maintenanceResponse("public"); if (stopped) return stopped;
+  const stopped = await maintenanceResponse("public"); if (stopped) return stopped;
   if (!sameOrigin(request)) return NextResponse.json({ error: "送信元を確認できません。" }, { status: 403, headers });
   try {
     const owner = checkoutOwner(request);

@@ -4,7 +4,7 @@ import { checkoutServices } from "../../../lib/checkout";
 import { collectVideoGarbage } from "../../../lib/video-garbage";
 import { maintenanceResponse } from "../../../lib/maintenance";
 export async function POST(request: Request) {
-  const stopped = maintenanceResponse("orders"); if (stopped) return stopped;
+  const stopped = await maintenanceResponse("orders"); if (stopped) return stopped;
   const secret = process.env.VIDEO_CLEANUP_SECRET;
   if (!secret || secret.length < 32) return NextResponse.json({ error: "Cleanup not configured" }, { status: 503 });
   const supplied = Buffer.from(request.headers.get("authorization") || ""), expected = Buffer.from(`Bearer ${secret}`);
