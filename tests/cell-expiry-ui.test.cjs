@@ -65,6 +65,7 @@ function render(overrides={}) {
       if(name==='./components/CellVideo')return {default:()=>null};
       if(name==='./components/SiteMenu')return {default:()=>null};
       if(name==='./components/AnnouncementBar')return {default:()=>null};
+      if(name==='./components/MaintenanceNotice')return {default:()=>null};
       if(name==='../lib/video-policy')return {};
       if(name==='../lib/video-upload-client')return {};
       if(name==='../lib/image-upload-client')return {};

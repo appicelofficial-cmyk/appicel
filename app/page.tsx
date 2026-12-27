@@ -21,6 +21,7 @@ import { startEditorSession } from "../lib/editor-session";
 import CellVideo from "./components/CellVideo";
 import SiteMenu from "./components/SiteMenu";
 import AnnouncementBar from "./components/AnnouncementBar";
+import MaintenanceNotice from "./components/MaintenanceNotice";
 import { uploadCellImage, readPostingResponse } from "../lib/image-upload-client";
 import { VIDEO_HELP, VIDEO_ACCEPT } from "../lib/video-policy";
 import { inspectLocalVideo, uploadPostVideo, type VideoUploadDraft } from "../lib/video-upload-client";
@@ -1424,6 +1425,7 @@ export default function Home() {
       </h1>
       <div className="justify-self-end"><LanguageSelector compact /></div>
       </header>
+      <MaintenanceNotice />
       <TranslationNotice />
       <AnnouncementBar />
       <div data-testid="board-legend" dir="ltr" className="min-h-10 shrink-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-2 text-center text-xs sm:text-sm">

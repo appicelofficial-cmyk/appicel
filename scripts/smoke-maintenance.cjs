@@ -10,6 +10,7 @@ async function phase(mode){
   for(const [route,method]of routes){const viewing=['cell-video','cell-video-thumbnail?cellId=invalid','translate-content','record-view'].includes(route);if(mode==='orders'&&(viewing||['stripe-webhook','payment-result'].includes(route)))continue;
    const r=await fetch(base+'/api/'+route,{method,headers,body:method==='POST'?'invalid-json':undefined});assert.equal(r.status,503,route);assert.equal(r.headers.get('retry-after'),'60');assert.equal((await r.json()).code,'maintenance');
   }
+  const notice=await fetch(base+'/api/site-admission');assert.equal(notice.status,200);assert.equal(notice.headers.get('cache-control'),'no-store');assert.deepEqual(await notice.json(),{paused:true});
   if(mode==='orders'){
    for(const route of ['cell-video','record-view'])assert.equal((await fetch(base+'/api/'+route,{method:'POST',headers,body:'{}'})).status,400);
    assert.equal((await fetch(base+'/api/cell-video-thumbnail?cellId=invalid')).status,400);

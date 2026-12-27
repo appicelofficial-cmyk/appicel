@@ -8,6 +8,7 @@ import {legalCopy} from "../../lib/legal-copy";
 import {businessInformation} from "../../lib/business-information";
 import ServiceGuide from "./ServiceGuide";
 import PricingContent from "./PricingContent";
+import MaintenanceNotice from "./MaintenanceNotice";
 
 // Business identity and contact details use the operator-supplied values.
 export default function InformationPage({section}:{section:InformationSection}){
@@ -16,6 +17,7 @@ export default function InformationPage({section}:{section:InformationSection}){
   <header dir="ltr" className="grid h-[70px] grid-cols-[76px_minmax(0,1fr)_76px] items-center px-3 md:px-4">
    <div className="justify-self-start"><SiteMenu/></div><Link href="/" className="text-center text-3xl font-bold md:text-4xl">Appicel</Link><div className="justify-self-end"><LanguageSelector compact/></div>
   </header>
+  <MaintenanceNotice/>
   <article className="mx-auto max-w-2xl px-5 pt-6">
    <Link href="/" className="inline-flex min-h-11 items-center text-sm text-zinc-400 underline">{t("盤面に戻る")}</Link>
    <h1 className="mt-4 text-2xl font-bold">{t(entry.title)}</h1>
