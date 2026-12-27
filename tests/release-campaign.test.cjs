@@ -84,3 +84,29 @@ test('campaign translations cover all 18 locales and regular plan prices remain 
  for(const row of campaignCatalogRows){assert.equal(row.length,LANGUAGES.length,row[0]);for(const {code}of LANGUAGES)assert(translateUi(code,row[0]).trim());}
  assert.deepEqual(Object.values(load('lib/plans.ts').PLANS).map(p=>p.amountMinor),[100,600,300,1800]);
 });
+
+test('campaign installer stops before changes when USD columns or functions are missing',async()=>{
+ const db=new PGlite();try{
+  await db.exec('create schema private;create table public.cells(id text);create table private.support_orders(order_id text)');
+  await assert.rejects(db.exec(fs.readFileSync('supabase/INSTALL_RELEASE_CAMPAIGN.sql','utf8')),/USD payment migration/);await db.exec('rollback');
+  assert.equal((await db.query("select to_regclass('private.release_campaign') r")).rows[0].r,null);
+  assert.equal((await db.query("select to_regprocedure('public.publish_release_cell(jsonb,text,text,text,integer,text,text)') r")).rows[0].r,null);
+ }finally{await db.close();}
+});
+test('test-only prerequisite repairs a pre-USD campaign installation atomically while preserving old data and its reservation guard',async()=>{
+ const db=new PGlite();try{
+  await db.exec(fs.readFileSync('tests/fixtures/reservation-schema.sql','utf8'));
+  await db.exec('create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create table storage.objects(bucket_id text);alter table storage.objects enable row level security;');
+  for(const f of ['202610300002_cell_reservations.sql','202611160001_cell_editing.sql','202611170001_cell_videos.sql','202611170002_video_thumbnails.sql','202612040001_mp4_thumbnail_readiness.sql','202612100001_support_monitoring.sql','202612110001_support_desk.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
+  // Reproduce the already-installed historical version that lacked the preflight.
+  const campaign=fs.readFileSync('supabase/migrations/202612270002_release_campaign.sql','utf8').replace(/do \$campaign_preflight\$[\s\S]*?end \$campaign_preflight\$;/,'');await db.exec(campaign);
+  await db.exec("insert into public.cells(x,y,title,price_yen,expires_at) values(31,31,'existing test data',123,(clock_timestamp()+interval '1 day') at time zone 'UTC')");
+  const prerequisite=fs.readFileSync('supabase/INSTALL_RELEASE_CAMPAIGN_TEST_CURRENCY.sql','utf8');await db.exec(prerequisite);
+  assert.deepEqual((await db.query('select currency,amount_minor,price_yen from public.cells where x=31')).rows[0],{currency:'jpy',amount_minor:123,price_yen:123});
+  const slot=(await db.query('select slot_id from private.board_slots where x=0 and y=0')).rows[0].slot_id,p={x:0,y:0,slot_id:slot,plan_id:'normal_1d',title:'free',price_yen:0,amount_minor:0,currency:'usd',rental_days:1,is_premium:false,comments_enabled:true,images:[{image_url:'i',original_image_url:'i'}],links:[]};
+  let r=await db.query('select public.publish_release_cell($1,$2,$3,$4,0,null,null) r',[p,'a'.repeat(64),'b'.repeat(64),'request-key-test-123']);assert.equal(r.rows[0].r.status,'created');assert.deepEqual((await db.query('select amount_minor,currency from public.cells where x=0')).rows[0],{amount_minor:0,currency:'usd'});
+  r=await db.query('select public.reserve_checkout_cell($1,$2,$3,$4,$5,null,null) r',[{...p,amount_minor:100},'c'.repeat(64),'d'.repeat(64),'paid-request-12345','https://app.invalid']);assert.equal(r.rows[0].r.status,'pricing_changed');
+  await assert.rejects(db.exec(prerequisite),/stop and review/);await db.exec('rollback');
+  assert.equal((await db.query('select count(*) n from public.cells')).rows[0].n,2);
+ }finally{await db.close();}
+});

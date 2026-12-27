@@ -1,5 +1,13 @@
 begin;
 set local lock_timeout='5s';
+do $campaign_preflight$ begin
+ if (select count(*) from pg_attribute where attrelid in('public.cells'::regclass,'private.support_orders'::regclass) and attname in('currency','amount_minor') and not attisdropped)<>4
+ or to_regprocedure('private.usd_sale_payload_valid(jsonb)') is null
+ or to_regprocedure('private.reserve_checkout_cell_before_currency(jsonb,text,text,text,text,text,text)') is null
+ or to_regprocedure('private.save_cell_payload_before_currency(jsonb,text,text)') is null
+ or to_regprocedure('private.support_capture_snapshot_before_currency(jsonb,text)') is null
+ then raise exception 'Apply the USD payment migration before the release campaign';end if;
+end $campaign_preflight$;
 create table if not exists private.release_campaign (
  id integer primary key check(id=1),enabled boolean not null default true,
  version integer not null default 0 check(version>=0),updated_at timestamptz not null default clock_timestamp()
