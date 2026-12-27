@@ -30,4 +30,12 @@ SQLはprivateテーブル＋RLS・service専用RPCです。ブラウザへservic
 
 ブラウザはPC 1440px / スマホ390pxで、認証API・状態保存APIを検証用応答に固定して確認しました。停止→再開、保存応答喪失後の状態未確認・読み直し、競合、サーバー設定優先、ログイン失効を確認。ページ例外0件、外部DBや実決済の変更なし。
 
-追加SQLの実際のSupabaseテスト/本番への導入と本番配信は未実施です。ローカル画面の利用にもSQL導入が必要です。検証記録はreview-artifacts/admin-admission/に保存しています。
+追加SQLはSupabaseテスト環境に導入済みです。本番へのSQL導入・本番配信は未実施です。検証記録はreview-artifacts/admin-admission/に保存しています。
+
+## テスト環境への導入確認
+
+ユーザーからのSQL結果は7項目true、初期paused=false/version=0。固定テストプロジェクトaxvkqoehexqjfwapnfwtに紐付く資格情報を検証してRPCを読み取り、同じ初期状態を確認しました。
+
+テストDBのみで停止(version=1)→再開(version=2)を実施。localhostの新規受付は通常時403（Originなし・Cookieなしの検証）、停止時503/maintenance、再開後403。停止時の動画・サムネイル不正入力は400、翻訳GETと既存注文の所有者なし確認は200。新規決済・画像/動画/サムネイルアップロード・コメント投稿は503。匿名の管理RPCと未ログイン管理APIは拒否され、履歴の記録も確認しました。現在のテスト状態は受付中(version=2)です。
+
+本番設定・本番DB・実決済・投稿データは変更していません。証跡はreview-artifacts/admin-admission/test-integration.json。次は本番プロジェクトへの同じ追加SQLの導入確認です。
